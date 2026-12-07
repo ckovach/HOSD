@@ -15,9 +15,10 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     if nargin < 3 || isempty(initialize)
         initialize = false;
     end
-    if ~isempty(me.cumulant_correction)
-        error('hosobject:cumulant_correction:multivariate', ...
-            'The cumulant correction is not available for multivariate (mvhosd) estimates. Set cumulant_correction to [].')
+    if ~isempty(me.cumulant_correction) && ~initialize
+        error('hosobject:cumulant_correction:online', ...
+            ['The cumulant correction is estimated from a block of windows (initialize = true); ', ...
+             'it is not available for online updates. Set cumulant_correction to [].'])
     end
 
 
@@ -88,6 +89,18 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
 
 %             BX = mean(FFX,2);
     BX = sum(FFX.*wgt,2);
+    %%% Cumulant correction (see HOSOBJECT/CUMULANT_CORRECTION_TERM): the
+    %%% products of the listed lower-order cumulants, estimated from the same
+    %%% windows and weights, are removed from the moment estimate. Every
+    %%% product above is formed within one channel (the third dimension of
+    %%% FX, with its own weights), so the correction is the univariate one,
+    %%% channel by channel.
+    if ~isempty(me.cumulant_correction)
+        for ch = 1:size(BX,3)
+            [cc,wsum] = me.cumulant_correction_term(cellfun(@(F) F(:,:,ch),FXs,'UniformOutput',false),wgt(:,:,ch));
+            BX(:,1,ch) = BX(:,1,ch) - wsum*cc;
+        end
+    end
     XPSD = sum(wgt.*abs(FX).^2,2);
 %             BXpart = mean(FFXpart,2);
 

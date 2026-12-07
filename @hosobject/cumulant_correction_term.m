@@ -5,7 +5,8 @@ function [c,wsum] = cumulant_correction_term(me,FXs,wgt)
 % The part of the windowed moment estimate of the polyspectrum that is due
 % to lower-order cumulants, estimated from the same windows. UPDATE_BISPECTRUM
 % and HOS_REGRESS subtract it from the products when me.cumulant_correction
-% lists the orders to remove.
+% lists the orders to remove. MVHOSD/UPDATE_BISPECTRUM, whose products are
+% formed within each channel, calls it once per channel.
 %
 % At each coefficient the HOS estimate is the weighted mean over windows of
 %
@@ -66,7 +67,7 @@ function [c,wsum] = cumulant_correction_term(me,FXs,wgt)
 % product), the means from their weighted mean; blocks of three or more
 % factors are formed per coefficient and window, as the products are.
 %
-% See also HOSOBJECT/UPDATE_BISPECTRUM HOSOBJECT/HOS_REGRESS
+% See also HOSOBJECT/UPDATE_BISPECTRUM HOSOBJECT/HOS_REGRESS MVHOSD/UPDATE_BISPECTRUM
 %
 % Copyright Christopher K. Kovach, University of Iowa 2026
 

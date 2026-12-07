@@ -101,8 +101,12 @@ while max(cml) > me.threshold && compi-start_at_component < me.maxcomps
         betas(:,compi) = beta; %#ok<AGROW>
     end
     if me.multivariate
+        % The univariate fit on the component's filter output. The cumulant
+        % correction exists only for a block estimate, so with it on the
+        % estimate is made as one (initialize); off, the update is the online
+        % one it always was.
         me.hosf(compi) = hosobject(hos0);
-        me.hosf(compi).get_input(xf);
+        me.hosf(compi).get_input(xf,[],[],~isempty(me.hosf(compi).cumulant_correction));
     end
 
     % The standardized cumulant of the component's filter output over every
