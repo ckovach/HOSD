@@ -15,6 +15,18 @@ properties
     blank = true;
     apply_ICA = false; %Use ICA at outset
     ICA_unmixing = [];
+    % The mixing that belongs to ICA_unmixing: channels x components, column
+    % j the pattern of activation j (column j of x*ICA_unmixing) on the
+    % channels, with ICA_unmixing.'*ICA_mixing the identity. A multivariate
+    % fit on the activations maps each component's feature to the channels
+    % with it (the hos property), so the channel-space feature has the
+    % activation's map as its pattern and ADDCOMP deflates the channels along
+    % that map. Empty (default): pinv(ICA_unmixing), which is the mixing when
+    % the unmixing holds every activation of a square decomposition; for a
+    % subset of the activations it is the pattern of the unmixing weights
+    % themselves, and the deflation then leaks into the projections on the
+    % activations left out.
+    ICA_mixing = [];
     hosica
     % Template hosobject for the NEXT component appended by run/addcomp.
     % Empty (default) means each new component copies hosica(1), so every
@@ -87,6 +99,7 @@ methods
                 me.ICA_unmixing = me.apply_ICA;
                 me.apply_ICA = true;
             end
+            me.check_ICA_mixing;
         end
 
     end
@@ -96,10 +109,16 @@ methods
 %%%%%%
     function out = get.hos(me)
         if ~isempty(me.apply_ICA) && me.apply_ICA && ~me.blank && isa(me.hosica,'mvhosd') 
+            me.check_ICA_mixing;
+            if isempty(me.ICA_mixing)
+                featmap = pinv(me.ICA_unmixing);
+            else
+                featmap = me.ICA_mixing.';
+            end
             for k = 1:length(me.hosica)
                 out(k) = mvhosd(me.hosica(k));
                 out(k).filterfun = permute(squeeze(out(k).filterfun)*me.ICA_unmixing',[1 3 2]);
-                out(k).feature = permute(squeeze(out(k).feature)*pinv(me.ICA_unmixing),[1 3 2]);
+                out(k).feature = permute(squeeze(out(k).feature)*featmap,[1 3 2]);
             end
         elseif isa(me.hosica,'mvhosd'   )         
             out = mvhosd(me.hosica);
@@ -107,6 +126,28 @@ methods
             out = hosobject(me.hosica);
         end
     
+    end
+
+    function check_ICA_mixing(me)
+        % Refuse an ICA_mixing that does not belong to ICA_unmixing: the
+        % channel-space deflation removes each component along the mixing
+        % and the fit sees the residual through the unmixing, which is
+        % consistent only when ICA_unmixing.'*ICA_mixing is the identity.
+        if isempty(me.ICA_mixing)
+            return
+        end
+        W = me.ICA_unmixing;
+        A = me.ICA_mixing;
+        if ~isnumeric(A) || ~ismatrix(A) || ~isequal(size(A),size(W))
+            error('hosd:ICA_mixing:size', ['ICA_mixing must be channels x components, the size of ICA_unmixing ' ...
+                '(the unmixing given as apply_ICA), %s; it is %s.'], mat2str(size(W)), mat2str(size(A)))
+        end
+        dev = max(max(abs(W.'*A - eye(size(W,2)))));
+        if ~(dev <= 1e-6)
+            error('hosd:ICA_mixing:notInverse', ['ICA_unmixing.''*ICA_mixing must be the identity, and departs from it ' ...
+                'by up to %.3g: each column of ICA_mixing must be the map of the activation that the same column of ' ...
+                'ICA_unmixing extracts.'], dev)
+        end
     end
 
     %%%%% functions defined in separate files

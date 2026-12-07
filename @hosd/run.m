@@ -22,6 +22,9 @@ elseif ~islogical(me.apply_ICA)
     error('apply_ICA must be either a logical or an unmixing matrix matching the dimension of the input')
 end
 if me.apply_ICA && size(me.ICA_unmixing,1) ~= size(x,2)
+    % The unmixing is estimated here, so a mixing given for another one does
+    % not apply: the features map back with pinv of the new unmixing.
+    me.ICA_mixing = [];
     fi = which('fastica');
     if ~isempty(fi)
         if me.order == 3
@@ -37,6 +40,9 @@ if me.apply_ICA && size(me.ICA_unmixing,1) ~= size(x,2)
     end
 elseif ~me.apply_ICA
     me.ICA_unmixing =1;
+end
+if me.apply_ICA
+    me.check_ICA_mixing;
 end
 
 start_at_component=compi;
