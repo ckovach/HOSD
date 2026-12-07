@@ -260,6 +260,13 @@ classdef mvhosd < hosobject
             if nargin < 4 
                 apply_window = [];
             end
+            if size(X,2) == 1 && size(X,3) == 1
+                % One channel: the univariate reconstruction, as GET_BLOCK
+                % makes the univariate estimate (the filter output is 0,
+                % not NaN, where the filter's support holds a NaN sample).
+                [Xrec,Xfilt,Xthr,beta,Xmiss] = reconstruct@hosobject(me,X,threshold,apply_window);
+                return
+            end
             xisnan = isnan(X);
             Xfilt = me(1).apply_mvfilter(X,apply_window);
              if size(X,1) == me(1).bufferN

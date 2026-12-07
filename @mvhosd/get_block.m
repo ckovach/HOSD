@@ -25,6 +25,35 @@
            in = permute(in,[1 3 2]);
       end
 
+      if size(in,2) == 1 && size(in,3) == 1
+          % One channel (a record): there is nothing to weight across
+          % channels, and the estimate is the univariate one. HOSOBJECT/
+          % GET_BLOCK fits a hosobject copy and its state is taken over, so
+          % the filter, feature and HOS are those of the univariate fit of
+          % the same record; the static ICA (do_static_ica) does not apply.
+          % (The estimate below differs from it on one channel: ALIGN keeps
+          % as the feature the mean of the windows as aligned in its last
+          % iteration, advanced by the lag, without the final realignment,
+          % centering and odd-order sign check of HOSOBJECT/GET_BLOCK, and
+          % the static ICA rescales the filter by its one weight.)
+          h = hosobject(me(1));
+          [A,B,~,~,~,makeplot] = h.get_block(in,maxiter,makeplot,segment,compno,initialize);
+          mc = ?hosobject;
+          P = mc.PropertyList;
+          P = P(~[P.Dependent] & ~[P.Constant]);
+          for k = 1:length(P)
+              me(1).(P(k).Name) = h.(P(k).Name);
+          end
+          me(1).projection = 1;
+          if length(me)>1
+              xrec = me(1).xrec(in);
+              [A2,B2] = me(2:end).get_block(in-xrec,maxiter,makeplot,segment,compno+1,initialize);
+              A = cat(3,A,A2);
+              B = cat(3,B,B2);
+          end
+          return
+      end
+
       if all(isnan(in))
           A = [];
           B = [];
