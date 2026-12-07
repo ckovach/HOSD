@@ -51,10 +51,13 @@ function [msk,badwin,info] = edf_outlier_mask(me,A,wgt)
 %            before any removal (maxshrink) and whether the iteration cap
 %            was reached (capped).
 %
-% UPDATE_BISPECTRUM applies the mask (it is the only caller), and GET_BLOCK
-% drops the windows flagged whole before the alignment.
+% UPDATE_BISPECTRUM applies the mask (hosobject's and mvhosd's are the only
+% callers), and GET_BLOCK drops the windows flagged whole before the
+% alignment. MVHOSD/GET_BLOCK applies it to each channel's estimate: a window
+% flagged whole on a channel is left out of that channel's filter and feature
+% averages, and only a window flagged on every channel is dropped.
 %
-% See also HOSOBJECT/UPDATE_BISPECTRUM HOSOBJECT/GET_BLOCK
+% See also HOSOBJECT/UPDATE_BISPECTRUM HOSOBJECT/GET_BLOCK MVHOSD/GET_BLOCK
 %
 % Copyright Christopher K. Kovach, University of Iowa 2026
 

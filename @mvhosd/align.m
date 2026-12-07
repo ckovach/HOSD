@@ -1,8 +1,16 @@
- function [Xsh,Xwin,makeplot,iter] = align(me,Xwin,Gpart,maxiter,makeplot,compno)
+ function [Xsh,Xwin,makeplot,iter] = align(me,Xwin,Gpart,maxiter,makeplot,compno,wmask)
  % Fit a block of data all at once
+ %
+ % WMASK (optional, 1 x windows x channels, 0 or 1) is the EDF outlier rule's
+ % mask from MVHOSD/GET_BLOCK: a window with weight 0 on channel k is left out
+ % of channel k's filter and feature averages and of the summed filter output
+ % that sets the window's delay and sign. Empty: every window counts.
 % Process input if length is >= buffer size, else add to buffer.
 if nargin < 6
     compno = 1;
+end
+if nargin < 7
+    wmask = [];
 end
 if nargin < 5
     makeplot = true;
@@ -150,11 +158,11 @@ while del >tol && iter < maxiter
 %                     noise = randn(size(Xsh))*nanstd(Xsh(:));
 
         Xsh = Xsh + noise*me(1).annealing_start*me(1).annealing_schedule(iter,maxiter);
-        [Xfilt,~,sgn] = me(:,1).apply_mvfilter(Xsh,false,true);
+        [Xfilt,~,sgn] = me(:,1).apply_mvfilter(Xsh,false,true,wmask);
         newdt = me(1).delay;
         FXsh = fft(Xsh0).*conj(fft(me(1).sampt'==newdt)); 
     else
-        [Xfilt,FXsh,sgn] = me(:,1).apply_mvfilter(Xsh,false,true);
+        [Xfilt,FXsh,sgn] = me(:,1).apply_mvfilter(Xsh,false,true,wmask);
         newdt = me(1).delay;
     end
     Xsh = real(ifft(FXsh));
@@ -179,11 +187,11 @@ while del >tol && iter < maxiter
 %                 newdt = dt;
    %  deltg = delt(me(1).keepfreqs{1},:);
     Gpart = (sgn.*exp(-1i.*delt)).*Gpart; 
-    G = nanmean(Gpart,2);
+    G = window_mean(Gpart,wmask);
 
 %                Xsh = real(ifftshift(ifft(exp(1i*delt).*FXwin),1));
 %                Xsh = real(ifft(exp(1i*delt).*FXwin));
-    features = nanmean(Xsh,2);
+    features = window_mean(Xsh,wmask);
 
     %%% G should be matched to features so as to produce a
     %%% peak at zero lag. Might as well enforce this
@@ -246,7 +254,7 @@ end
 
 %%% Set the delays to the correct value for the original
 %%% data set;
- [~,~] = me(1).apply_mvfilter(Xwin,false,true);
+ [~,~] = me(1).apply_mvfilter(Xwin,false,true,wmask);
 %             T = T+ repmat(me(1).delay,size(T,1),1);
 %             T(T<1)=1;
 %             T(T>length(xin))=length(xin);
@@ -258,7 +266,7 @@ if size(me,2)>1
        delt = me(1).radw*me(1).delay; 
 %                    me(2).Gpart = (Gpart - me(1).filterfft).*exp(1i.*delt); % The partial delay filter has to retain the correct alignment to Xwin.
 %                    [Xsh2,Xwin2] = me(2:end).get_block(xin-xrec,maxiter,makeplot,compno+1);
-       [Xsh2,Xwin2] = me(2:end).align(Xwin-Xrec,(Gpart - me(1).filterfft).*exp(1i.*delt),maxiter,makeplot,compno+1);
+       [Xsh2,Xwin2] = me(2:end).align(Xwin-Xrec,(Gpart - me(1).filterfft).*exp(1i.*delt),maxiter,makeplot,compno+1,wmask);
        Xsh = cat(3,Xsh,Xsh2);
        Xwin = cat(3,Xwin,Xwin2);
 %                    T = cat(3,T,T2);

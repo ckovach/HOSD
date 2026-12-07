@@ -87,6 +87,34 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     end
     FFX(isnan(FFX)) = 0;
 
+    %%% EDF outlier rejection (see HOSOBJECT/EDF_OUTLIER_MASK), channel by
+    %%% channel as in the univariate estimate: entries that dominate the
+    %%% average at their coefficient are left out of that channel's HOS
+    %%% estimate and of the window's partial delay filter (FFXpart); a window
+    %%% flagged whole gets zero weight in that channel's estimate only.
+    %%% MVHOSD/GET_BLOCK collects each channel's edf_outlier_info and leaves
+    %%% such windows out of that channel's filter and feature averages.
+    edfdrop = false;
+    if me.edf_outlier_threshold < Inf
+        % the weights applied here (1 x windows x channels), so that one
+        % window of several channels is not read as one channel's windows
+        [emsk,ebad,einfo] = me.edf_outlier_mask(abs(FFX).*reshape(abs(wgt),1,size(FFX,2),[]));
+        me.edf_outlier_info = einfo;
+        if any(emsk(:))
+            FFX(emsk) = 0;
+            for kk = 1:me.order
+                FFXpart{kk}(emsk) = 0;
+            end
+        end
+        if any(ebad(:))
+            edfdrop = ebad;
+            wgt(reshape(ebad,size(wgt))) = 0;
+            if ~me.integrated_magnitude_normalization
+                wgt = wgt./sum(wgt,2);
+            end
+        end
+    end
+
 %             BX = mean(FFX,2);
     BX = sum(FFX.*wgt,2);
     %%% Cumulant correction (see HOSOBJECT/CUMULANT_CORRECTION_TERM): the
@@ -121,6 +149,10 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
         lr=1;
         me.sumlr = 1;
         me.sumlr2 = 1/size(FX,2);
+        if any(edfdrop(:)) && size(edfdrop,3) == 1
+            % one channel (as GET_BLOCK calls it): the windows that count
+            me.sumlr2 = 1/sum(~edfdrop);
+        end
 
     else
         [lradj,lr] = me.learningfunction(me.hos_learning_rate,m,me.hos_burnin);

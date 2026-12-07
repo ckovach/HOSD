@@ -64,6 +64,14 @@ classdef mvhosd < hosobject
                           %This is still under development and does not work reliably yet.
         projection = 1;   %Current static projection if subspace_dim > 0;
       end
+    properties (Constant)
+        %%% The EDF outlier rule (edf_outlier_threshold) acts on each
+        %%% channel's HOS estimate, and a window it flags whole on a channel
+        %%% is masked out of that channel's filter and feature (GET_BLOCK).
+        %%% Callers can test for this property to know that a multivariate
+        %%% fit honors the rule.
+        edf_outlier_per_channel = true;
+    end
     
     methods
 
@@ -74,12 +82,17 @@ classdef mvhosd < hosobject
             
         end
         
-        [Xsh,Xwin,makeplot,iter] = align(me,Xwin,Gpart,maxiter,makeplot,compno)
+        [Xsh,Xwin,makeplot,iter] = align(me,Xwin,Gpart,maxiter,makeplot,compno,wmask)
         FFXpart = update_bispectrum(me,FXs,initialize)
         [Xchop,T,segment] = chop_input(me,xin,apply_window,delay,segment)
         
         %%%%%%%%%
         function [Xfilt,FXshift,sgn,mvXfilt] = apply_mvfilter(me,X,apply_window,return_shifted,varargin)
+            % The optional fifth input (windows only: 1 x windows x
+            % channels, 0 or 1) weights each channel's contribution to the
+            % summed filter output Xfilt, which sets each window's delay and
+            % sign: MVHOSD/GET_BLOCK and MVHOSD/ALIGN pass the EDF outlier
+            % rule's mask. mvXfilt is not weighted.
             if nargin<3 || isempty(apply_window)
                 apply_window = true;
             end
@@ -123,7 +136,11 @@ classdef mvhosd < hosobject
                 if me.use_gpu && isa(filterfft,'gpuArray') && ~isa(Xwin,'gpuArray')
                     filterfft = gather(filterfft);
                 end    
-                FXfilt(me(1).keepfreqs{1},:) = nansum(FXwin(me(1).keepfreqs{1},:,:).*repmat(filterfft(me(1).keepfreqs{1},:,:),1,size(X,2)),3); %#ok<*NANSUM>
+                if ~isempty(varargin) && ~isempty(varargin{1})
+                    FXfilt(me(1).keepfreqs{1},:) = nansum(FXwin(me(1).keepfreqs{1},:,:).*repmat(filterfft(me(1).keepfreqs{1},:,:),1,size(X,2)).*varargin{1},3); %#ok<*NANSUM>
+                else
+                    FXfilt(me(1).keepfreqs{1},:) = nansum(FXwin(me(1).keepfreqs{1},:,:).*repmat(filterfft(me(1).keepfreqs{1},:,:),1,size(X,2)),3); %#ok<*NANSUM>
+                end
                 Xfilt = real(ifft(FXfilt));
                 
 %                 Xfilt = sum(real(ifft(FXwin.*repmat(me(1).filterfft(me(1).keepfreqs{1}),1,size(X,2)))),3);   

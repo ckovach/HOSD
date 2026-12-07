@@ -94,11 +94,30 @@
             end
         end
         Gpart = X;
+        edfrule = me(1).edf_outlier_threshold < Inf && me(1).do_bsp_update;
+        if edfrule && isempty(segment)
+            if compno == 1   % (once, not for every component)
+            warning('mvhosd:get_block:edfNoRecord', ...
+                ['The EDF outlier rule (edf_outlier_threshold = %g) does not apply to windows given directly: ', ...
+                 'no HOS is estimated from them. Give a record (samples x channels) for the rule to apply.'], ...
+                me(1).edf_outlier_threshold)
+            end
+            edfrule = false;
+        end
+        if ~edfrule && isstruct(segment) && isfield(segment,'edf_discarded')
+            % (left by an earlier component of the chain: it indexes that
+            % component's windows)
+            segment = rmfield(segment,'edf_discarded');
+        end
+        einfo = cell(1,nchan);
         if ~isempty(segment) 
             for k = 1:nchan
                 nfp=fprintf([repmat('\b',1,nfp),'\nComp. %i,estimating HOS for chan. %i'],compno,k)-nfp;
                 X(:,:,k) = me(1).chop_input(in(:,:,k),true,0,segment);
                 Gpart(:,:,k) = me(1).partial_delay_filt(X(:,:,k),true,true); 
+                if edfrule
+                    einfo{k} = me(1).edf_outlier_info;
+                end
                 if k==1 && nchan>1
                     % allocate the remaining channels (with one channel
                     % this would zero the channel just computed)
@@ -108,10 +127,49 @@
             end
         end
 
+        %%% EDF outlier rule (see HOSOBJECT/EDF_OUTLIER_MASK and
+        %%% MVHOSD/UPDATE_BISPECTRUM): each channel's HOS estimate has left out
+        %%% its own flagged entries, and its windows flagged whole (badwin)
+        %%% have zero weight in it. The rule acts on the HOS only: a window
+        %%% flagged whole on channel k is masked out of channel k's partial
+        %%% delay filter and feature averages, and of the summed filter output
+        %%% that sets the window's delay and sign, through the weights
+        %%% wmask = ~badwin (1 x windows x channels); the other channels keep
+        %%% it. A window flagged on every channel is dropped, as in the
+        %%% univariate fit. edf_outlier_info holds the channels along the third
+        %%% dimension.
+        wmask = [];
+        if edfrule
+            me(1).edf_outlier_info = cat_edf_info(einfo);
+            ebad = me(1).edf_outlier_info.badwin;
+            allbad = all(ebad,2);
+            if any(allbad)
+                error('mvhosd:get_block:edfChannelEmpty', ...
+                    'The EDF outlier rule flags every window of channel %s of component %i: there is nothing left to estimate its filter from.', ...
+                    mat2str(find(allbad(:))'),compno)
+            end
+            edfdrop = all(ebad,3);
+            segment.edf_discarded = edfdrop;
+            if any(edfdrop)
+                fprintf('\n%i (%0.2f %%) Segments dominating the polyspectral average on every channel (EDF outlier rule) have been excluded',sum(edfdrop),100*mean(edfdrop))
+                X = X(:,~edfdrop,:);
+                Gpart = Gpart(:,~edfdrop,:);
+                segment.wint = segment.wint(~edfdrop);
+            end
+            me(1).segment = segment;
+            % (each channel's estimate left sumlr2 at its own count of
+            % windows; the fit's count is that of the windows it keeps)
+            me(1).sumlr2 = 1/numel(segment.wint);
+            if any(any(ebad,3) & ~edfdrop)
+                % some window is masked on some channels only
+                wmask = double(~ebad(1,~edfdrop,:));
+            end
+        end
+
         me(1).use_adaptive_threshold=false;
 
-        feature = nanmean(X,2);
-        filterfft = nanmean(Gpart,2); %#ok<*NANMEAN>
+        feature = window_mean(X,wmask);
+        filterfft = window_mean(Gpart,wmask);
         if isnan(me(1).lag)
             me(1).lag = 1;
         end
@@ -142,7 +200,7 @@
 %                 end
 
         if ~me(1).do_static_ica
-            [A,B,makeplot] = me(1).align(X,Gpart,maxiter,makeplot,compno);
+            [A,B,makeplot] = me(1).align(X,Gpart,maxiter,makeplot,compno,wmask);
             % ALIGN leaves as the feature the mean of the windows as aligned
             % in its last iteration, before that iteration's filter update,
             % and stores it so that FEATURE returns it advanced by the lag.
@@ -151,17 +209,17 @@
             % then returns it unshifted; for odd orders the filter is first
             % inverted if the skewness of its output is negative. The static
             % ICA branch below ends in the same realignment.
-            [Xfilt,FXsh] = me(1).apply_mvfilter(X,false,true);
+            [Xfilt,FXsh] = me(1).apply_mvfilter(X,false,true,wmask);
             if mod(me(1).order,2)~=0 && skewness(Xfilt(:))<0
                 me(1).G = -me(1).G;
-                [~,FXsh] = me(1).apply_mvfilter(X,false,true);
+                [~,FXsh] = me(1).apply_mvfilter(X,false,true,wmask);
             end
             A = real(ifft(FXsh));
-            me(1).feature = nanmean(A,2);
+            me(1).feature = window_mean(A,wmask);
         else
           niter = 0;
           while niter <= maxiter
-             [A,B,makeplot,iter] = me(1).align(X,Gpart,min(maxiter,me(1).do_static_ica),makeplot,compno);
+             [A,B,makeplot,iter] = me(1).align(X,Gpart,min(maxiter,me(1).do_static_ica),makeplot,compno,wmask);
              niter = niter+me(1).do_static_ica;
 
 
@@ -172,7 +230,18 @@
              while apvar>1e-3 && rep <= 10
                    [xf,XF] = me(:,1).xfilt(A);
                    XF = XF(abs(me(1).sampt)<=me(1).buffersize/4,:,:);
-                   XF = XF(:,~any(isnan(sum(XF,3)),1),:);
+                   % PICA's sample: the windows present on every channel,
+                   % neither NaN nor masked on any channel by the EDF rule
+                   keepw = ~any(isnan(sum(XF,3)),1);
+                   if ~isempty(wmask)
+                       keepw = keepw & all(wmask,3);
+                   end
+                   if ~any(keepw)
+                       error('mvhosd:get_block:edfNoIcaSample', ...
+                           ['Every window is masked on some channel by the EDF outlier rule, which leaves the static ICA ', ...
+                            'no window present on every channel. Raise edf_outlier_threshold or set do_static_ica to 0.'])
+                   end
+                   XF = XF(:,keepw,:);
                    XF = reshape(XF,size(XF,1)*size(XF,2),size(XF,3));
                    Apica = pica(XF,1,me(1).order,ones(size(XF,2),1),[],false);
                    if me(1).subspace_dim ==0
@@ -190,16 +259,16 @@
 %                      if me(1).subspace_dim ==0
 %                          Gpart = Gpart.*permute(AA,[2 3 1]);
 %                      end
-             [~,FXsh] = me(:,1).apply_mvfilter(X,false,true);
+             [~,FXsh] = me(:,1).apply_mvfilter(X,false,true,wmask);
 
               Xsh = real(ifft(FXsh));
               if me(1).subspace_dim == 0
-                  me(1).feature = nanmean(Xsh,2);
+                  me(1).feature = window_mean(Xsh,wmask);
                   Gpart = Gpart.*permute(AA,[2 3 1]);
               else
-                  feature = squeeze(nanmean(Xsh,2));
+                  feature = squeeze(window_mean(Xsh,wmask));
                   delt = me(1).radw*me(1).delay;     
-                  filterfft = nanmean((exp(-1i.*delt)).*Gpart,2);
+                  filterfft = window_mean((exp(-1i.*delt)).*Gpart,wmask);
 %                           [v,l] = svds(me(1).projection,me.subspace_dim);
 %                          [u,l,v] = svds(feature,me(1).subspace_dim);
 %                              wgtfun = ifft(fft(feature).*abs(squeeze(filterfft)));
@@ -235,3 +304,22 @@
         end
 
   end
+
+
+function info = cat_edf_info(einfo)
+% One edf_outlier_info from the channels' (cell array, one per channel), the
+% channels along the third dimension: edf0 and edf1 coefficients x 1 x
+% channels; frac, badwin and maxshrink 1 x windows x channels; iterations and
+% capped 1 x 1 x channels; nflag 1 x iterations x channels, zero-padded.
+    info = einfo{1};
+    nit = max(cellfun(@(e) numel(e.nflag),einfo));
+    nflag = zeros(1,nit,numel(einfo));
+    for k = 1:numel(einfo)
+        nflag(1,1:numel(einfo{k}.nflag),k) = einfo{k}.nflag;
+    end
+    info.nflag = gather(nflag);
+    for f = {'iterations','capped','edf0','edf1','maxshrink','frac','badwin'}
+        v = cellfun(@(e) e.(f{1}),einfo,'UniformOutput',false);
+        info.(f{1}) = gather(cat(3,v{:}));
+    end
+end
