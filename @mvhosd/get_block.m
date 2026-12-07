@@ -31,11 +31,10 @@
           % GET_BLOCK fits a hosobject copy and its state is taken over, so
           % the filter, feature and HOS are those of the univariate fit of
           % the same record; the static ICA (do_static_ica) does not apply.
-          % (The estimate below differs from it on one channel: ALIGN keeps
-          % as the feature the mean of the windows as aligned in its last
-          % iteration, advanced by the lag, without the final realignment,
-          % centering and odd-order sign check of HOSOBJECT/GET_BLOCK, and
-          % the static ICA rescales the filter by its one weight.)
+          % (The estimate below differs from it on one channel: it does not
+          % center filter and feature as HOSOBJECT/GET_BLOCK does, and the
+          % static ICA skips the odd-order sign check and rescales the
+          % filter by its one weight.)
           h = hosobject(me(1));
           [A,B,~,~,~,makeplot] = h.get_block(in,maxiter,makeplot,segment,compno,initialize);
           mc = ?hosobject;
@@ -144,6 +143,21 @@
 
         if ~me(1).do_static_ica
             [A,B,makeplot] = me(1).align(X,Gpart,maxiter,makeplot,compno);
+            % ALIGN leaves as the feature the mean of the windows as aligned
+            % in its last iteration, before that iteration's filter update,
+            % and stores it so that FEATURE returns it advanced by the lag.
+            % As in HOSOBJECT/GET_BLOCK, the windows are aligned again with
+            % the final filter and their mean is set through FEATURE, which
+            % then returns it unshifted; for odd orders the filter is first
+            % inverted if the skewness of its output is negative. The static
+            % ICA branch below ends in the same realignment.
+            [Xfilt,FXsh] = me(1).apply_mvfilter(X,false,true);
+            if mod(me(1).order,2)~=0 && skewness(Xfilt(:))<0
+                me(1).G = -me(1).G;
+                [~,FXsh] = me(1).apply_mvfilter(X,false,true);
+            end
+            A = real(ifft(FXsh));
+            me(1).feature = nanmean(A,2);
         else
           niter = 0;
           while niter <= maxiter
