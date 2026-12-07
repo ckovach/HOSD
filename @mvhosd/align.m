@@ -44,8 +44,12 @@ olddt =0;
 
 fprintf('\nComponent %3i Iter %3i',compno,0)
 color_cycle = 10;
-if all(ishandle(makeplot))
-    set(makeplot(1:end-1,:),'ydata',zeros(me(1).bufferN,1));
+if all(ishandle(makeplot(:)))
+    % The plot may have been made by a fit or component with another window
+    % length: every line takes this window's time axis, X and Y data
+    % together, so that no line holds data of two lengths.
+    tplot = fftshift(me(1).sampt)./me(1).sampling_rate;
+    set(makeplot(2:6,:),'XData',tplot,'YData',zeros(size(tplot)));
 end
 
 if isempty(me(1).sampweight)
@@ -89,16 +93,19 @@ while del >tol && iter < maxiter
     try
          if any(ishandle(makeplot))
            nplot = size(makeplot,2);
+           tplot = fftshift(me(1).sampt)./me(1).sampling_rate;
+           dt = 1./me(1).sampling_rate;
            for k = 1:nplot
                 kplot = plotcompi(k);
                 if me(1).subspace_dim == 0
-                    set(makeplot(1,k),'cdata',Xsh(:,:,kplot)');
+                    % the image, its extent and its axes follow the windows shown
+                    set(makeplot(1,k),'CData',Xsh(:,:,kplot)','XData',tplot([1 end]),'YData',[1 size(Xsh,2)]);
+                    set(ancestor(makeplot(1,k),'axes'),'XLim',tplot([1 end])+[-1 1]*dt/2,'YLim',[0.5 size(Xsh,2)+0.5]);
                 end
                 set(makeplot(7,k),'string',sprintf('Ch.%3i, Comp.%3i, Iter.%3i\nMean shift =%2.2fs, %s=%2.2f',kplot,compno,iter,del/me(1).sampling_rate,moment_type,std_moment(Xfilt)));
-                set(makeplot(mod(iter,5)+2,k),'ydata',me(1).feature(:,kplot),'Color',hsv2rgb([mod(iter,color_cycle)/color_cycle 1 .8]));
-%                             axis tight
-                subplot(2,nplot,k+ nplot)
-                ylim(minmax(me(1).feature(:))*1.1);
+                set(makeplot(mod(iter,5)+2,k),'XData',tplot,'YData',me(1).feature(:,kplot),'Color',hsv2rgb([mod(iter,color_cycle)/color_cycle 1 .8]));
+                % (the axes of the lines by handle: SUBPLOT would act on the current figure)
+                set(ancestor(makeplot(2,k),'axes'),'XLim',tplot([1 end]),'YLim',minmax(me(1).feature(:))*1.1);
             end
             drawnow
         elseif islogical(makeplot) && makeplot

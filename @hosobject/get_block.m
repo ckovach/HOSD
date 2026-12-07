@@ -171,7 +171,12 @@
         end
         color_cycle = 10;
         if all(ishandle(makeplot))
-            set(makeplot(1:end-1),'ydata',zeros(me(1).bufferN,1));
+            % The plot may have been made by a fit or component with another
+            % window length: every line takes this window's time axis, X and
+            % Y data together, so that no line holds data of two lengths.
+            tplot = fftshift(me(1).sampt)./me(1).sampling_rate;
+            set(makeplot(2:6),'XData',tplot,'YData',zeros(size(tplot)));
+            set(ancestor(makeplot(2),'axes'),'XLim',tplot([1 end]),'YLimMode','auto');
         end
 %                 std_moment = @(x)mean(nanmean(x.^me(1).order)./(nanmean(x.^2)).^(me(1).order/2));
         if isempty(me(1).sampweight)
@@ -235,18 +240,18 @@
         end
         while del >tol && k < maxiter                    
             if all(ishandle(makeplot))
-                set(makeplot(1),'cdata',Xsh');
+                % the image, its extent and its axes follow the windows shown
+                tplot = fftshift(me(1).sampt)./me(1).sampling_rate;
+                dt = 1./me(1).sampling_rate;
+                set(makeplot(1),'CData',Xsh','XData',tplot([1 end]),'YData',[1 size(Xsh,2)]);
+                set(ancestor(makeplot(1),'axes'),'XLim',tplot([1 end])+[-1 1]*dt/2,'YLim',[0.5 size(Xsh,2)+0.5]);
 
                 set(makeplot(7),'string',sprintf('Component %3i, Iter. %3i, Mean shift = %2.2fs, %s=%2.2f',compno,k,del/me(1).sampling_rate,moment_type,std_moment(Xfilt)));
                 %                         set(makeplot(mod(k,5)+2),'ydata',ifftshift(abs(me(1).filterfft)));
 %                         for pli = 1:length(makeplot)
 %                             set(plh(pli),'ydata',get(makeplot(pli),'ydata')+std(me(1).feature)*.5);
 %                          end
-                set(makeplot(mod(k,5)+2),'ydata',me(1).feature,'Color',hsv2rgb([mod(k,color_cycle)/color_cycle 1 .8]));
-                if me(1).buffersize ~= length(get(makeplot(mod(k,5)+2),'xdata'))
-                    set(makeplot(mod(k,5)+2),'xdata',fftshift(me(1).sampt)./me(1).sampling_rate);
-                    axis tight
-                end
+                set(makeplot(mod(k,5)+2),'XData',tplot,'YData',me(1).feature,'Color',hsv2rgb([mod(k,color_cycle)/color_cycle 1 .8]));
 
                 drawnow
             elseif double(makeplot) > 0
