@@ -75,8 +75,12 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     if isempty(me.sampweight)
 %                 wgt = ones(size(FFX,2),1)/size(FFX,2);
          if me.integrated_magnitude_normalization
-            ims = nansum(abs(FFX))';
-            wgt = 1./(ims+nanmean(ims(:)).*1e-6);
+            % Each window's products are divided by their integrated
+            % magnitude. The weights are 1 x windows x channels, as in the
+            % branch below; the regularizer is taken over each channel's
+            % own windows.
+            ims = nansum(abs(FFX),1);
+            wgt = 1./(ims+nanmean(ims,2).*1e-6);
             wgt(isnan(wgt))=0;
          else
              wgt = ~any(isnan(FFX))./sum(~any(isnan(FFX)),2);

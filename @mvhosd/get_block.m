@@ -34,9 +34,12 @@
           % (The estimate below differs from it on one channel: it does not
           % center filter and feature as HOSOBJECT/GET_BLOCK does, and the
           % static ICA skips the odd-order sign check and rescales the
-          % filter by its one weight.)
+          % filter by its one weight.) The segment it returns holds the
+          % windows the fit kept (without those with NaNs or dropped by the
+          % EDF outlier rule), and the next component starts from them, as
+          % in the univariate chain.
           h = hosobject(me(1));
-          [A,B,~,~,~,makeplot] = h.get_block(in,maxiter,makeplot,segment,compno,initialize);
+          [A,B,~,~,segment,makeplot] = h.get_block(in,maxiter,makeplot,segment,compno,initialize);
           mc = ?hosobject;
           P = mc.PropertyList;
           P = P(~[P.Dependent] & ~[P.Constant]);
@@ -77,7 +80,7 @@
             discard = any(isn);
             if any(discard)
                 fprintf('\n%i windows (%0.1f%%) contain nans and will be discarded.',sum(discard),mean(discard)*100)
-                in = in(:,~discard);
+                in = in(:,~discard,:);   % (windows x channels on dimensions 2 and 3)
             end
         end
         if ~isempty(segment)
