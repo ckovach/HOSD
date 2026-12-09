@@ -110,9 +110,16 @@ while max(cml) > me.threshold && compi-start_at_component < me.maxcomps
         % The univariate fit on the component's filter output. The cumulant
         % correction exists only for a block estimate, so with it on the
         % estimate is made as one (initialize); off, the update is the online
-        % one it always was.
+        % one it always was. The windows are not shifted (use_shifted
+        % false): the object's filter at this point is the template's,
+        % which has learned nothing, and aligning the windows on its peaks
+        % makes them coherent at second order. The moment is unchanged by
+        % the shifts, but the cumulant correction, built from second-order
+        % averages over the windows, would then subtract that coherence and
+        % leave a band near zero modulation across the band. Only the HOS of
+        % hosf (B, D) is read (component_hos takes it as a template).
         me.hosf(compi) = hosobject(hos0);
-        me.hosf(compi).get_input(xf,[],[],~isempty(me.hosf(compi).cumulant_correction));
+        me.hosf(compi).get_input(xf,[],false,~isempty(me.hosf(compi).cumulant_correction));
     end
 
     % The standardized cumulant of the component's filter output over every
