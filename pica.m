@@ -30,7 +30,7 @@ end
 dorand= nargin < 4 || isempty(a0);
 
 maxiter = 500; %Maximum number of interation
-iter_from_max = 100; %Maximum number of iterations to continue without attaining a cumulant greater than the running maximum.
+iter_from_max = 100; %Maximum number of iterations to continue without increasing the objective above its running maximum. If the iteration stops without converging, the projection with the largest objective seen is returned.
 %%
 
 m0 = mean(X0);
@@ -76,8 +76,14 @@ for dim = 1:ncomp
     if verbose
         nfp = fprintf('\nComponent %i, ',dim);
     end
-%    maxcum = 0;
-    maxcum = cumulant(X*a,ord);
+    % The best projection so far, judged by the objective the iteration
+    % increases, abs(mean(nl(X*u))), on projections u of unit norm in the
+    % space the iteration works in (the row space of X: for a later
+    % component, the space the earlier ones left), as its steps are. The
+    % starting projection is not: it is projected there and normalized.
+    maxa = Rinv*(R*a);
+    maxa = maxa./norm(maxa);
+    maxobj = abs(mean(nl(X*maxa)));
     iter_at_max = iter;
     while d> tol && iter < maxiter
 
@@ -95,18 +101,16 @@ for dim = 1:ncomp
     %     
          anew = anew./norm(anew);
         d = norm(anew-a);
-        if isnumeric(ord)
-            cm = cumulant(X*anew,ord);
-            if abs(cm)>abs(maxcum)
-                iter_at_max = iter;
-                maxcum=cm;
-                maxa = anew;
-            end
-            if iter-iter_at_max  > iter_from_max
-                iter = maxiter;
-                if verbose
-                    fprintf('\nMax cumulant hasn''t been attained in 100 iterations. Stopping early.')
-                end
+        obj = abs(mean(nl(X*anew)));
+        if obj > maxobj
+            iter_at_max = iter;
+            maxobj = obj;
+            maxa = anew;
+        end
+        if iter-iter_at_max  > iter_from_max
+            iter = maxiter;
+            if verbose
+                fprintf('\nThe objective has not increased in %i iterations. Stopping early.',iter_from_max)
             end
         end
     %     cm(iter+1) = cumulant(X*anew,4);
@@ -120,19 +124,32 @@ for dim = 1:ncomp
     %     sk(iter) = skewness(r);
        iter = iter+1;
     end
-    a = sign(nansum(nl(X*anew)))*a; %Enforce positivity of the objective function extremum.
+    if d > tol
+        % Stopped without converging (no increase in iter_from_max
+        % iterations, or maxiter reached): keep the best projection seen,
+        % not the last one.
+        a = maxa;
+    end
+    r = X*a;
+    sgn = sign(nansum(nl(r)));
+    a = sgn*a; %Enforce positivity of the objective function extremum.
     A(:,dim) = a;   
     %%
     deflate = deflate*(eye(size(X,2))-a*a');
      X = X*deflate;
      if verbose
+         r = sgn*r; % (the output of the projection returned)
          switch ord
             case 3
                  nfp = fprintf('  iter %i, final skewness: %0.1f',iter,cumulant(r,ord));
             case 4
                 nfp = fprintf('  iter %i, final ex. kurtosis: %0.1f',iter,cumulant(r,ord));
             otherwise
-                nfp = fprintf('  iter %i, final ex. %ith order cumulant: %0.1f',iter,ord,cumulant(r,ord));
+                if ischar(ord)
+                    nfp = fprintf('  iter %i, final mean %s: %0.3g',iter,ord,mean(nl(r)));
+                else
+                    nfp = fprintf('  iter %i, final ex. %ith order cumulant: %0.1f',iter,ord,cumulant(r,ord));
+                end
        
          end
      end

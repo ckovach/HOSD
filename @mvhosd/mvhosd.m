@@ -33,6 +33,8 @@ classdef mvhosd < hosobject
     %
     % To obtain the filtered and thresholded filter use:
     %       xthresh = mvhos.xthresh(X);
+    % (sparse for a record, as for a hosobject; mvhos.xthresh(X,false) gives
+    % a full array)
     % To obtain the time x channel x component reconstruction:
     %       xrec = mvhos.xrec(X);
     %
@@ -361,19 +363,42 @@ classdef mvhosd < hosobject
         
        
         %%%%%%%
-         function out = xthresh(me,in,threshold,apply_window)
+         function out = xthresh(me,in,return_sparse,apply_window,threshold)
+            % out = xthresh(me,in,[return_sparse],[apply_window],[threshold])
+            %
+            % The thresholded filter output of each component, with deflation:
+            % each component after the first acts on the residual after the
+            % reconstruction of the one before it (see HOSOBJECT/XTHRESH).
+            %   in - a record (time x channel) or windows (bufferN x windows x
+            %        channel)
+            %   return_sparse - true (default): the output is sparse when it
+            %        has two dimensions (a record, time x component, or the
+            %        windows of one component), as in HOSOBJECT/XTHRESH.
+            %   apply_window - taper the windows of a window input (default
+            %        false)
+            %   threshold - the threshold of every component (default
+            %        me(1).thresh)
            if nargin < 2
                in = me(1).dat;
            end
-            if nargin < 3 || isempty(threshold)
-                threshold = me(1).thresh;
+            if nargin < 3 || isempty(return_sparse)
+                return_sparse = true;
+            end
+            if ~(islogical(return_sparse) || (isnumeric(return_sparse) && isscalar(return_sparse) && any(return_sparse == [0 1])))
+                error('mvhosd:xthresh:returnSparse', ...
+                    'The third input of xthresh is return_sparse (true or false), as for a hosobject; give a threshold as the fifth input.')
             end
             if nargin < 4 || isempty(apply_window)
                 apply_window = false;
             end
+            if nargin < 5 || isempty(threshold)
+                threshold = me(1).thresh;
+            end
             if size(in,2)==size(me(1).feature,3) 
                 in = permute(in,[1 3 2]);
             end
+            % (an output of more than two dimensions cannot be sparse)
+            return_sparse = return_sparse && (size(in,2) < 2 || size(me,2) < 2);
             if size(me,2)>1 && size(in,1) > me(1).fftN
                 %%% A record deflated for the components after this one: the
                 %%% reconstruction filters and thresholds it on the way (see XFILT).
@@ -384,8 +409,11 @@ classdef mvhosd < hosobject
                     xr = me(1).xrec(in,threshold,apply_window);
                 end
             end
+            if return_sparse
+                out = sparse(double(out));
+            end
             if size(me,2)>1
-               out = cat(sum(size(in)>1),out,me(2:end).xthresh(in-xr,threshold,apply_window));
+               out = cat(sum(size(in)>1),out,me(2:end).xthresh(in-xr,return_sparse,apply_window,threshold));
            end
          end
            %%%
@@ -442,7 +470,7 @@ classdef mvhosd < hosobject
                 %%% As in XTHRESH: the deflating reconstruction thresholds a record.
                 [xr,~,Xthr] = me(:,1).xrec(in,[],apply_window);
             else
-                Xthr = me(1).xthresh(in,[],apply_window);
+                Xthr = me(1).xthresh(in,false,apply_window);
                 if size(me,2)>1
                     xr = me(:,1).xrec(in,[],apply_window);
                 end
