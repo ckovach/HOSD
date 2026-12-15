@@ -38,6 +38,10 @@ classdef mvhosd < hosobject
     % To obtain the time x channel x component reconstruction:
     %       xrec = mvhos.xrec(X);
     %
+    % To keep the background's spatial covariance out of the feature, and so
+    % out of the reconstruction, set lowrank_feature = true on every
+    % component before the fit (see the property's note).
+    %
     % See also HOSOBJECT and PICA
     
     %C. Kovach 2019-2022
@@ -65,6 +69,19 @@ classdef mvhosd < hosobject
                           %scaled copy of the same waveform. Subspace_dim=0 is full rank (no dimensionality reduction).
                           %This is still under development and does not work reliably yet.
         projection = 1;   %Current static projection if subspace_dim > 0;
+
+        %%% If lowrank_feature is true, the feature is replaced after the
+        %%% fit by a low-rank version: the waveforms read from it through
+        %%% the principal patterns of the channels' cross-cumulants with the
+        %%% filter output, the rank chosen by a sign-flip test (1 to 3), and
+        %%% the feature left as it is where the filter would barely respond
+        %%% to the low-rank version (see private/lowrank_feature). The
+        %%% reconstruction, and with it the input of the next component,
+        %%% then leaves out most of the background's spatial covariance,
+        %%% which the mean of the windows keeps. Set it for every component,
+        %%% e.g. hosd(...,'multivariate',true,'lowrank_feature',true).
+        lowrank_feature = false;
+        lowrank_info = []; %What the low-rank step found for this component (rank 0: feature left as it is; see private/lowrank_feature)
       end
     properties (Constant)
         %%% The EDF outlier rule (edf_outlier_threshold) acts on each

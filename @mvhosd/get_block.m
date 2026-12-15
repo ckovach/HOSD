@@ -290,6 +290,12 @@
               end
            end
         end
+        me(1).lowrank_info = [];
+        if me(1).lowrank_feature
+            % the feature constrained to low rank before the component is
+            % reconstructed and taken out of the next component's input
+            me(1).lowrank_info = lowrank_feature(me,X,wmask);
+        end
         if size(A,4) ==1
             A = permute(A,[1 2 4 3]);
         end
