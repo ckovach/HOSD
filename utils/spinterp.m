@@ -20,14 +20,16 @@ function [xout,X,XX] = spinterp(data, winN)
 % auto-covariance of data using the following steps:
 %  1. Data are segmented into overlapping windows of length winN.
 %  2. Data are tapered with a Hann window.
-%  3. Cross-covariance is estimated by averaging over windows containing no gaps.
+%  3. Cross-covariance is estimated by averaging over windows containing no gaps, each
+%     position in the window centered by its mean mu over those windows.
 %  4. For each segment containing one or more partial gaps, interpolation coefficients for the
 %     missing timepoints are estimated from auto-covariance as beta = pinv(xx)*xy,
 %     where xx is XX(~missing,~missing) and xy is XX(~missing,missing).
-%  5. x(missing) = beta'*x(~missing).
+%  5. x(missing) = mu(missing) + beta'*(x(~missing) - mu(~missing)).
 %  6. Interpolated values in overlapping segments are combined as a weighted average, weighted by the taper function.
 %  7. To fill gaps that are longer than winN, the algorithm is repeated until no gaps remain,
-%     until a pass fills no further sample, or through a maximum of 100 passes.
+%     until a pass fills no further sample, or through a maximum of 100 passes. Every pass uses
+%     the standardization, the covariance and the means of the first.
 %
 % With winN = 1 the interpolation is purely spatial: XX is the p x p covariance of the
 % channels over the samples at which no channel is missing, and each missing value is
@@ -48,9 +50,13 @@ function [xout,X,XX] = spinterp(data, winN)
 % The taper is zero at both ends of a window, so winN = 2 fills nothing and winN = 3 only
 % every other sample.
 %
-% Each channel is standardized by its mean and standard deviation over the samples present.
-% A channel with no data or no variance leaves no window free of gaps: XX is then zero and
-% gaps are filled with the channel means (a channel without data stays NaN), so remove such
+% Each channel is scaled by its standard deviation over the samples present and centered over
+% the samples the covariance is estimated on: with winN = 1 the samples at which no channel is
+% missing, with a longer window each position of the windows that contain no gap. Data that are
+% exactly a combination of a few signals, plus an offset of each channel, are then filled
+% exactly (to rounding) with winN = 1 wherever the channels present determine those signals. A
+% channel with no data or no variance leaves no window free of gaps: XX is then zero and gaps
+% are filled with the channel means (a channel without data stays NaN), so remove such
 % channels first.
 
 % C. Kovach 2024
@@ -75,8 +81,9 @@ if nmissing > 0 && winN == 1
     return
 end
 
+est = [];
 while nmissing > 0 && iter < maxiter
-    [xout,X,XX] = spinterp_iter(xout, winN,XX);
+    [xout,X,est] = spinterp_iter(xout, winN, est);
     iter = iter+1;
 
     nleft = nnz(isnan(xout));
@@ -85,12 +92,17 @@ while nmissing > 0 && iter < maxiter
     end
     nmissing = nleft;
 end
+if ~isempty(est)
+    XX = est.XX;
+end
 
 
 
-function [xout,X,XX] = spinterp_iter(data, winN,XX)
+function [xout,X,est] = spinterp_iter(data, winN, est)
 
-%Spectrum preserving interpolation.
+%Spectrum preserving interpolation. EST holds what the first pass estimates (each channel's
+%mean and standard deviation, the covariance XX and the mean mu of each window position over the
+%windows without a gap); every later pass uses it.
 
 do_overlap = true;
 
@@ -107,8 +119,12 @@ end
 [T,tt] = chopper([0 winN-1],0:winstep:length(data)-winN,1,length(data));
 
 
-m = nanmean(data);
-sd = nanstd(data);
+if isempty(est)
+    est.m = nanmean(data);
+    est.sd = nanstd(data);
+end
+m = est.m;
+sd = est.sd;
 
 data = (data-m)./sd;
 
@@ -128,9 +144,20 @@ else
 end
 X = X.*W;
 
-if nargin < 3 || isempty(XX)
-    XX = X(:,~hasmissing)*X(:,~hasmissing)'/max(sum(~hasmissing),1);
+if ~isfield(est,'XX')
+    %Covariance over the windows without a gap, each position centered over them, so that the
+    %prediction is the regression fitted on those windows.
+    if any(~hasmissing)
+        est.mu = mean(X(:,~hasmissing),2);
+    else
+        est.mu = zeros(size(X,1),1);
+    end
+    Xc = X(:,~hasmissing)-est.mu;
+    est.XX = Xc*Xc'/max(sum(~hasmissing),1);
+    clear Xc
 end
+XX = est.XX;
+mu = est.mu;
 
 
 missi = find(hasmissing & ~all(isnan(X)));
@@ -147,7 +174,7 @@ for k = 1:length(missi)
 
     beta = pinv(xx,tol)*xy;
 
-    missval = beta'*X(~xmiss,missi(k));
+    missval = mu(xmiss) + beta'*(X(~xmiss,missi(k))-mu(~xmiss));
     
     xinterp(xmiss,missi(k)) = missval;
 end
@@ -190,15 +217,26 @@ missing(:,~(sd>0)) = true; %No data or no variance: standardization is undefined
 %Rows are processed in blocks to bound the temporary copies.
 blocksize = max(1,floor(2^22/size(data,2)));
 
-%Covariance of the standardized channels over the samples at which none is missing.
+%Covariance of the standardized channels over the samples at which none is missing, each channel
+%centered over those samples, so that the prediction is the regression fitted on them. Without
+%such samples XX stays zero, and the gaps are filled with the channel means.
 complete = ~any(missing,2);
+ncomplete = nnz(complete);
+if ncomplete > 0
+    s = zeros(1,size(data,2));
+    for k = 1:blocksize:size(data,1)
+        rows = k-1+find(complete(k:min(k+blocksize-1,end)));
+        s = s + sum(data(rows,:),1);
+    end
+    m = s/ncomplete;
+end
 XX = zeros(size(data,2));
 for k = 1:blocksize:size(data,1)
     rows = k-1+find(complete(k:min(k+blocksize-1,end)));
     z = (data(rows,:)-m)./sd;
     XX = XX + z'*z;
 end
-XX = XX/max(nnz(complete),1);
+XX = XX/max(ncomplete,1);
 
 %Samples with some but not all channels missing, grouped by the combination missing.
 part = find(any(missing,2) & ~all(missing,2));
