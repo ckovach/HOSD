@@ -1074,7 +1074,7 @@ classdef hosobject < handle
         %%%
         [Xthresh,trialthresh] = filter_threshold(me,Xfilt,thresh,use_adaptive_threshold)
         %%%
-        [Xrec,Xfilt,Xthr,beta,Xmiss] = reconstruct(me,X,threshold,apply_window,use_adaptive_threshold)
+        [Xrec,Xfilt,Xthr,beta,Xmiss] = reconstruct(me,X,threshold,apply_window,use_adaptive_threshold,use_filtered_lmse,varargin)
         %%%
         do_updates(me,X,apply_window,use_shifted,initialize)
         %%%
