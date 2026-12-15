@@ -1,4 +1,4 @@
-function out = freq2index(me,freqsin,order,lowpass,highpass,keepfreqs,condense,frequency_spacing,mask,xlowpass,xhighpass,slowpass,shighpass,diagonal_slice,include_sig)
+function out = freq2index(me,freqsin,order,lowpass,highpass,keepfreqs,condense,frequency_spacing,mask,xlowpass,xhighpass,slowpass,shighpass,diagonal_slice,include_sig,count_only)
 
 % out = freq2index(freqs,order,lowpass,highpass)
 %
@@ -20,9 +20,18 @@ function out = freq2index(me,freqsin,order,lowpass,highpass,keepfreqs,condense,f
 %       .principal_domain: Indicates the principal domain. 
 %       .PDconj: Indicates regions related to the principal domain by
 %                complex conjugate.
+%
+% out = freq2index(...,count_only) with COUNT_ONLY true returns instead the
+% number of coefficients, size(out.Is,1) of the full call, from the
+% principal domain alone: the canonical forms, the symmetry regions and the
+% index arrays over the whole grid, which dominate the time and memory of
+% the full call at 4th order, are not computed.
 
 % Copyright Christopher Kovach, University of Iowa 2018.
 
+if nargin < 16 || isempty(count_only)
+    count_only = false;
+end
 if nargin < 15 || isempty(include_sig)
     include_sig = [];
 end
@@ -122,6 +131,17 @@ if ~isscalar(mask)
     mask = mask(keepregion);
 end
 
+if count_only
+    % (three outputs: find_principal_domain builds nothing over the whole grid)
+    [PD,Ws] = find_principal_domain(me,freqs,order,lowpass,highpass,mask,xlowpass,xhighpass,slowpass,shighpass,diagonal_slice,include_sig);
+    % the rows of Is below: the principal domain when condensed, else every kept point
+    if condense
+        out = nnz(PD);
+    else
+        out = numel(Ws{1});
+    end
+    return
+end
 [PD,Ws,Is,keep] = find_principal_domain(me,freqs,order,lowpass,highpass,mask,xlowpass,xhighpass,slowpass,shighpass,diagonal_slice,include_sig);
 Fsum = Ws{end};
 

@@ -25,7 +25,9 @@ function [PD,Ws,Is,keep] = find_principal_domain(me,freqs,order,lowpass,highpass
 %    Ws: Cell array of frequencies
 %    Is: Cell array of indices.
 %    keep: Logical vector over the full (order-1)-dimensional grid of the
-%          first order-1 frequencies, true at the retained points.
+%          first order-1 frequencies, true at the retained points. It is
+%          only built when asked for (a call with three outputs or fewer,
+%          as FREQ2INDEX's count makes, allocates nothing over the grid).
 %
 % Candidate points. Every criterion below only removes points, and three of
 % them keep only a thin slab of the grid: the diagonal slice (some pair of
@@ -183,8 +185,10 @@ if best > 0 && bestcount < 0.75*ngrid
             end
             lin = unique(vertcat(lin{:}));         % sorted: the grid's linear order
     end
-    kpindx = false(ngrid,1);
-    kpindx(lin) = true;
+    if nargout > 3
+        kpindx = false(ngrid,1);
+        kpindx(lin) = true;
+    end
     Is = repmat({[]},1,order-1);
     [Is{:}] = ind2sub(dims,lin);
 else
@@ -193,7 +197,9 @@ else
     Is = repmat({[]},1,order-1);
     [Is{:}] = ndgrid(freqsi{:});
     Is = cellfun(@(x)x(:),Is,'uniformoutput',false);
-    kpindx = true(ngrid,1);
+    if nargout > 3
+        kpindx = true(ngrid,1);
+    end
 end
 %%% The criteria below act on the candidates through keepc (one entry per
 %%% candidate); the full-size keep is assembled from it once, at the end.
@@ -327,7 +333,18 @@ if  order >3
     WW = [Ws{:}];
     pdi = find(PD);
 %     [~,ismi] = ismember(sort(-WW(pdi,:),2),sort(WW(pdi,:),2),'rows');
-    [~,ismi] = ismembertol(sort(-WW(pdi,:),2),sort(WW(pdi,:),2),'ByRows',true);
+    %%% The frequencies lie on one uniform grid (the FFT's): the rows are
+    %%% compared as integer multiples of its step, which is the comparison
+    %%% within tolerance that ISMEMBERTOL makes, at a fraction of its cost;
+    %%% other frequencies are compared by ISMEMBERTOL as before.
+    fstep = min(cellfun(@(f)min(diff(unique(f(:)))),freqs));
+    ongrid = all(cellfun(@(f)all(abs(f(:)/fstep-round(f(:)/fstep)) < 1e-6),freqs));
+    if ongrid
+        WWi = round(WW(pdi,:)/fstep);
+        [~,ismi] = ismember(sort(-WWi,2),sort(WWi,2),'rows');
+    else
+        [~,ismi] = ismembertol(sort(-WW(pdi,:),2),sort(WW(pdi,:),2),'ByRows',true);
+    end
     [~,srti] = sortrows(WW(pdi,:));
     rnk(srti) = 1:length(srti);
     PD(pdi(ismi>0))= rnk(ismi(ismi>0)) <= rnk(ismi(ismi(ismi>0)));
@@ -358,8 +375,10 @@ if  order >3
 end
 
 %%% The retained points on the full grid
-keep = kpindx;
-keep(kpindx) = keepc;
+if nargout > 3
+    keep = kpindx;
+    keep(kpindx) = keepc;
+end
 
 end
 
