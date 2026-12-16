@@ -26,8 +26,23 @@ function [msk,badwin,info] = edf_outlier_mask(me,A,wgt)
 % it and the test repeats on what is left (one dominating window hides the
 % next) until nothing new is flagged. The threshold lies in [-1, Inf]
 % (dEDF cannot fall below -1): 0 flags every entry whose removal raises
-% the EDF at all; Inf disables the rule (this function then flags
-% nothing). A window in which more than
+% the EDF at all; Inf disables the test.
+%
+% Trimming criterion (me.edf_outlier_min_fraction = f > 0). Before the
+% dEDF test, at each coefficient the largest entries are removed in order
+% of magnitude until the EDF of the rest is at least f times the number of
+% non-zero entries N (none where the criterion already holds, and none
+% where no number of removals meets it: info.never_met counts those). EDF/N is about 0.48 for products of three
+% complex Gaussian magnitudes (order 3; 0.38 at order 4), so f well below
+% that leaves noise untouched, and a waveform that alone dominates a
+% coefficient is kept when it fills at least about a share f of the
+% windows. Several outliers of similar size at one coefficient mask each
+% other under the dEDF test (removing one leaves the others dominating, so
+% the EDF falls); the trimming removes them together. The dEDF test then
+% runs on what is left, if edf_outlier_threshold < Inf. With f = 0 and
+% edf_outlier_threshold = Inf this function flags nothing.
+%
+% A window in which more than
 % me.edf_outlier_window_fraction of the coefficients is flagged is flagged
 % whole (badwin, and every entry of its column in msk): an event of
 % interest, sparse and strong, dominates the coefficients of its own band
@@ -44,7 +59,10 @@ function [msk,badwin,info] = edf_outlier_mask(me,A,wgt)
 %   msk    - logical, size of A: the flagged entries.
 %   badwin - logical, 1 x nWindows x nChannels: windows flagged whole.
 %   info   - struct with the threshold and fraction used, the number of
-%            iterations, the number of entries flagged per iteration, the
+%            iterations, the number of entries flagged per iteration of the
+%            dEDF test (nflag) and by the trimming (ntrim), the number of
+%            coefficients at which the trimming criterion is never met
+%            (never_met), the
 %            EDF per coefficient before and after (edf0, edf1), the
 %            fraction of coefficients flagged per window (frac), the
 %            windows flagged whole (badwin), the largest dEDF per window
@@ -59,18 +77,20 @@ function [msk,badwin,info] = edf_outlier_mask(me,A,wgt)
 %
 % See also HOSOBJECT/UPDATE_BISPECTRUM HOSOBJECT/GET_BLOCK MVHOSD/GET_BLOCK
 %
-% Copyright Christopher K. Kovach, University of Iowa 2026
+% Copyright Christopher K. Kovach, University of Nebraska Medical Center 2026
 
     maxiter = 50;
     thr = me.edf_outlier_threshold;
     wfrac = me.edf_outlier_window_fraction;
-    if ~(thr < Inf)
+    fmin = me.edf_outlier_min_fraction;
+    trim = fmin > 0;
+    if ~(thr < Inf) && ~trim
         % The rule is off: nothing is flagged, and no sum, EDF or dEDF is
         % formed.
         msk = false(size(A));
         badwin = false([1 size(A,2) size(A,3)]);
-        info = struct('threshold',thr,'window_fraction',wfrac,'iterations',0,'nflag',zeros(1,0), ...
-            'capped',false,'edf0',[],'edf1',[],'maxshrink',[],'frac',zeros(size(badwin)),'badwin',badwin);
+        info = struct('threshold',thr,'window_fraction',wfrac,'min_fraction',fmin,'iterations',0,'nflag',zeros(1,0), ...
+            'ntrim',0,'never_met',0,'capped',false,'edf0',[],'edf1',[],'maxshrink',[],'frac',zeros(size(badwin)),'badwin',badwin);
         return
     end
     if nargin > 2 && ~isempty(wgt) && ~isscalar(wgt)
@@ -83,16 +103,43 @@ function [msk,badwin,info] = edf_outlier_mask(me,A,wgt)
     A2 = A.^2;
     S1 = sum(A,2);
     S2 = sum(A2,2);
-    info = struct('threshold',thr,'window_fraction',wfrac,'iterations',0,'nflag',zeros(1,0),'capped',false);
+    info = struct('threshold',thr,'window_fraction',wfrac,'min_fraction',fmin,'iterations',0,'nflag',zeros(1,0), ...
+        'ntrim',0,'never_met',0,'capped',false);
     info.edf0 = S1.^2./S2;
     msk = false(size(A));
-    for it = 1:maxiter
+    % Trimming: per coefficient, the EDF after removing the j-1 largest
+    % entries from the tail sums of the sorted magnitudes; the first rank at
+    % which it reaches fmin*N gives the number removed.
+    if trim
+        info.maxshrink = max((S1-A).^2./(S2-A2) - info.edf0,[],1);
+        [As,ord] = sort(A,2,'descend');
+        T1 = flip(cumsum(flip(As,2),2),2);            % T1(:,j): sum of the entries from rank j on
+        T2 = flip(cumsum(flip(As.^2,2),2),2);
+        edfm = T1.^2./T2;                             % EDF after removing the j-1 largest
+        edfm(T2 == 0) = 0;
+        Nnz = sum(A > 0,2);
+        ok = edfm >= fmin.*Nnz;
+        [hasok,j] = max(ok,[],2);                     % first rank that meets the criterion
+        m = (j - 1).*hasok;                           % entries removed; none where never met
+        sz = size(A); sz(end+1:3) = 1;
+        top = repmat(1:sz(2),[sz(1) 1 sz(3)]) <= m;   % in sorted order
+        [ii,~,kk] = ndgrid(1:sz(1),1:sz(2),1:sz(3));
+        msk(sub2ind(sz,ii(top),ord(top),kk(top))) = true;
+        msk = msk & A > 0;
+        info.ntrim = gather(sum(msk(:)));
+        info.never_met = gather(sum(~hasok(:)));
+        S1 = S1 - sum(A.*msk,2);
+        S2 = S2 - sum(A2.*msk,2);
+        A(msk) = 0; A2(msk) = 0;
+        clear As ord T1 T2 edfm ok top ii kk
+    end
+    for it = 1:maxiter*(thr < Inf)
         edf = S1.^2./S2;
         % NaN where a coefficient has one window left: not flagged. A removed
         % entry, or one that was 0 to begin with, has a shrinkage of exactly 0
         % and is never flagged (with a threshold below 0, 0 would exceed it).
         shrink = (S1-A).^2./(S2-A2) - edf;
-        if it == 1
+        if it == 1 && ~trim
             info.maxshrink = max(shrink,[],1);
         end
         new = shrink > thr & A > 0;

@@ -99,7 +99,7 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     %%% MVHOSD/GET_BLOCK collects each channel's edf_outlier_info and leaves
     %%% such windows out of that channel's filter and feature averages.
     edfdrop = false;
-    if me.edf_outlier_threshold < Inf
+    if me.edf_outlier_threshold < Inf || me.edf_outlier_min_fraction > 0
         % the weights applied here (1 x windows x channels), so that one
         % window of several channels is not read as one channel's windows
         [emsk,ebad,einfo] = me.edf_outlier_mask(abs(FFX).*reshape(abs(wgt),1,size(FFX,2),[]));

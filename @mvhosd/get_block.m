@@ -97,7 +97,7 @@
             end
         end
         Gpart = X;
-        edfrule = me(1).edf_outlier_threshold < Inf && me(1).do_bsp_update;
+        edfrule = (me(1).edf_outlier_threshold < Inf || me(1).edf_outlier_min_fraction > 0) && me(1).do_bsp_update;
         if edfrule && isempty(segment)
             if compno == 1   % (once, not for every component)
             warning('mvhosd:get_block:edfNoRecord', ...

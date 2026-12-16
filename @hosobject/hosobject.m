@@ -152,6 +152,19 @@ classdef hosobject < handle
         % it zero weight, and GET_BLOCK drops it before the alignment.
         edf_outlier_window_fraction = 0.25;
 
+        % Trimming criterion of the EDF rule (see EDF_OUTLIER_MASK): at each
+        % coefficient the largest products are left out, in order of
+        % magnitude, until the EDF of the rest is at least this fraction of
+        % the number of windows (non-zero products). It runs before the dEDF
+        % test (edf_outlier_threshold), which then acts on what is left.
+        % Noise alone gives EDF/N of about 0.48 at order 3 (0.38 at order
+        % 4), so a value well below that leaves noise untouched, and a
+        % waveform that alone dominates a coefficient is kept when it is
+        % present in at least about this share of the windows. Unlike the
+        % dEDF test, it is not defeated by several outliers of similar size
+        % at the same coefficient. 0 (default) or false disables it.
+        edf_outlier_min_fraction = 0;
+
         % Remove the products of lower-order cumulants from the moment
         % estimate of the polyspectrum (see CUMULANT_CORRECTION_TERM): the
         % orders of the lower-order cumulants to remove, [] (default) for
@@ -974,6 +987,18 @@ classdef hosobject < handle
                     'edf_outlier_threshold must be a number in [-1, Inf] (Inf or false: off).')
             end
             me.edf_outlier_threshold = double(v);
+        end
+
+        function set.edf_outlier_min_fraction(me,v)
+            % A number in [0, 1); 0 or false disables the trimming.
+            if islogical(v) && isscalar(v) && ~v
+                v = 0;
+            end
+            if ~(isnumeric(v) && isscalar(v) && isreal(v) && ~isnan(v) && v >= 0 && v < 1)
+                error('hosobject:edf_outlier_min_fraction:badValue', ...
+                    'edf_outlier_min_fraction must be a number in [0, 1) (0 or false: off).')
+            end
+            me.edf_outlier_min_fraction = double(v);
         end
 
         function set.cumulant_correction(me,v)

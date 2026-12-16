@@ -69,7 +69,7 @@ function [c,wsum] = cumulant_correction_term(me,FXs,wgt)
 %
 % See also HOSOBJECT/UPDATE_BISPECTRUM HOSOBJECT/HOS_REGRESS MVHOSD/UPDATE_BISPECTRUM
 %
-% Copyright Christopher K. Kovach, University of Iowa 2026
+% Copyright Christopher K. Kovach, University of Nebraska Medical Center 2026
 
     K = me.order;
     orders = me.cumulant_correction;
