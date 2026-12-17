@@ -121,10 +121,17 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     %%% the listed lower-order cumulants, estimated from the same windows and
     %%% weights, are removed from the moment estimate. Entries flagged one by
     %%% one by the EDF rule stay in the lower-order moments; windows it drops
-    %%% have zero weight there too.
+    %%% have zero weight there too. The normalization and the bias term below
+    %%% are formed from each window's corrected product (the product less the
+    %%% correction, in every window the correction is estimated from), of
+    %%% which BX is the weighted sum: |B| <= D then holds by the triangle
+    %%% inequality, as it does without the correction, and the bias term
+    %%% describes the products the estimate is made of. BX itself is formed
+    %%% as before.
     if ~isempty(me.cumulant_correction)
-        [cc,wsum] = me.cumulant_correction_term(FXs,wgt);
+        [cc,wsum,used] = me.cumulant_correction_term(FXs,wgt);
         BX = BX - wsum*cc;
+        FFX(:,used) = FFX(:,used) - cc;
     end
     if any(edfdrop)
         XPSD = mean(abs(FX(:,~edfdrop,:)).^2,2);
@@ -192,6 +199,8 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
 
         case {'bicoh','bicoherence'}
             %This doesn't seem to have strictly correct symmetry
+            % (It bounds the moment, not the moment less a cumulant
+            % correction: with me.cumulant_correction set, |B| may exceed D.)
             XBCpart = mean(abs(FFXpart{1}).^2,2);
             XBCpart(end+1,1) = 0;
             XBCpart(isnan(XBCpart))=0;

@@ -1,6 +1,6 @@
-function [c,wsum] = cumulant_correction_term(me,FXs,wgt)
+function [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
 
-% [c,wsum] = cumulant_correction_term(me,FXs,wgt)
+% [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
 %
 % The part of the windowed moment estimate of the polyspectrum that is due
 % to lower-order cumulants, estimated from the same windows. UPDATE_BISPECTRUM
@@ -61,6 +61,11 @@ function [c,wsum] = cumulant_correction_term(me,FXs,wgt)
 %          are the corrected products of the windows one by one.
 %   wsum - the total weight of the windows used, so that sum(FFX.*wgt',2) -
 %          wsum*c is the corrected weighted sum.
+%   used - 1 x nWindows logical, the windows used (all false when the
+%          listed orders leave nothing to correct). The corrected weighted
+%          sum is the weighted sum of FFX - c over these windows and of FFX
+%          over the others; UPDATE_BISPECTRUM forms its normalization and
+%          bias term from those corrected products.
 %
 % The cross-moments of pairs of factors are read from the windows'
 % cross-spectral matrix over the bins the coefficients use (one matrix
@@ -76,13 +81,14 @@ function [c,wsum] = cumulant_correction_term(me,FXs,wgt)
     Is = me.freqindx.Is;
     c = zeros(size(Is,1),1);
     wsum = 0;
+    if ~iscell(FXs)
+        FXs = {FXs};
+    end
+    used = false(1,size(FXs{1},2));
     parts = set_partitions(1:K,orders);
     parts = parts(cellfun(@numel,parts) > 1);
     if isempty(parts)
         return
-    end
-    if ~iscell(FXs)
-        FXs = {FXs};
     end
     if any(cellfun(@(F) size(F,3),FXs) > 1)
         error('hosobject:cumulant_correction:channels', ...
@@ -99,6 +105,7 @@ function [c,wsum] = cumulant_correction_term(me,FXs,wgt)
     for f = 1:numel(FXs)
         keep = keep & all(isfinite(FXs{f}(u,:)),1);
     end
+    used = keep;
     w = reshape(wgt(keep),1,[]);
     wsum = sum(w);
     w = w./wsum;

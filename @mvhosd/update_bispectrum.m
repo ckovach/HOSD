@@ -126,11 +126,14 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     %%% windows and weights, are removed from the moment estimate. Every
     %%% product above is formed within one channel (the third dimension of
     %%% FX, with its own weights), so the correction is the univariate one,
-    %%% channel by channel.
+    %%% channel by channel. As there, the normalization and the bias term are
+    %%% formed from each window's corrected product, so that |B| <= D holds
+    %%% in every channel (see HOSOBJECT/UPDATE_BISPECTRUM).
     if ~isempty(me.cumulant_correction)
         for ch = 1:size(BX,3)
-            [cc,wsum] = me.cumulant_correction_term(cellfun(@(F) F(:,:,ch),FXs,'UniformOutput',false),wgt(:,:,ch));
+            [cc,wsum,used] = me.cumulant_correction_term(cellfun(@(F) F(:,:,ch),FXs,'UniformOutput',false),wgt(:,:,ch));
             BX(:,1,ch) = BX(:,1,ch) - wsum*cc;
+            FFX(:,used,ch) = FFX(:,used,ch) - cc;
         end
     end
     XPSD = sum(wgt.*abs(FX).^2,2);
@@ -196,6 +199,8 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
 
         case {'bicoh','bicoherence'}
             %This doesn't seem to have strictly correct symmetry
+            % (It bounds the moment, not the moment less a cumulant
+            % correction: with me.cumulant_correction set, |B| may exceed D.)
             XBCpart = sum(wgt.*abs(FFXpart{1}).^2,2);
             XBCpart(end+1,1) = 0;
             XBCpart(isnan(XBCpart))=0;

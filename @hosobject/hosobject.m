@@ -172,7 +172,10 @@ classdef hosobject < handle
         % spectrum into the estimate where the frequencies of a subset of
         % the factors sum to (nearly) zero, with zero-mean coefficients
         % assumed; 1:order-1 leaves the sample cumulant. Block estimates
-        % only (UPDATE_BISPECTRUM with initialize, HOS_REGRESS).
+        % only (UPDATE_BISPECTRUM with initialize, HOS_REGRESS). With the
+        % 'awplv' normalization, D and the bias term are formed from the
+        % corrected products of the windows, so the corrected polycoherence
+        % stays within the unit circle.
         cumulant_correction = [];
 
         use_gpu = false; %Use GPU when available
@@ -1085,7 +1088,7 @@ classdef hosobject < handle
         %%%
         [msk,badwin,info] = edf_outlier_mask(me,A,wgt)
         %%%
-        [c,wsum] = cumulant_correction_term(me,FXs,wgt)
+        [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
         %%%
         varargout = get_block(me,xin,maxiter,makeplot,segment,compno,initialize)
         %%%
