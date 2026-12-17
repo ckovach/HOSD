@@ -54,6 +54,7 @@ elseif ischar(ord)
 end
 
 deflate = 1;
+A = zeros(size(X0,2),ncomp,'like',X0);
 for dim = 1:ncomp
 
     R = X'*X;

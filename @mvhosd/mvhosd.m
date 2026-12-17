@@ -143,6 +143,9 @@ classdef mvhosd < hosobject
                 
 %                 FXwin = fft(X)';
                 FXfilt =zeros(size(Xwin,1),size(Xwin,2));
+                if isa(FXwin,'gpuArray')
+                    FXfilt = gpuArray(FXfilt);
+                end
                 if me(1).subspace_dim > 0
                     if size(Xwin,3) == size(me(1).projection,1)
                         filterfft = permute(squeeze(me(1).filterfft)*me(1).projection',[1 3 2]);
@@ -218,6 +221,9 @@ classdef mvhosd < hosobject
                 Xfilt = 0;
                 if nargout > 3
                     mvXfilt = zeros(size(Xin,1),1,size(filts,3));
+                    if isa(Xin,'gpuArray')
+                        mvXfilt = gpuArray(mvXfilt);
+                    end
                 end
                 for k = 1:size(filts,3)
                     xf = filter(filts(:,:,k),1,Xin(:,:,k));

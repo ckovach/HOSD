@@ -113,16 +113,6 @@
 
 %                     for k = 1:length(xin)
             Xchop = xin(T);
-            if me(1).use_gpu
-                try
-                   Xchop =  gpuArray(Xchop);
-                catch err
-                    warning(err.identifier,'GPU error: %s\nSwitching to non-GPU mode',err.message)
-                    for k = 1:length(me)
-                        me(k).use_gpu = false;
-                    end
-                end
-            end
 
             hasnans = any(xisnan(T));
             segment.discarded = hasnans;
@@ -150,6 +140,17 @@
             Xchop = xin;
             T=0;
             wint=[];
+        end
+        % To the GPU here, after the windows holding NaN have been left out.
+        if me(1).use_gpu
+            try
+               Xchop =  gpuArray(Xchop);
+            catch err
+                warning(err.identifier,'GPU error: %s\nSwitching to non-GPU mode',err.message)
+                for k = 1:length(me)
+                    me(k).use_gpu = false;
+                end
+            end
         end
 %                 Xchop(end+1:me(1).fftN,:) = 0;
         del = Inf;
@@ -216,7 +217,7 @@
             %%% enter neither the filter average nor the feature waveform,
             %%% nor the window count.
             if (me(1).edf_outlier_threshold < Inf || me(1).edf_outlier_min_fraction > 0) && me(1).do_bsp_update
-                ebad = any(me(1).edf_outlier_info.badwin,3);
+                ebad = me(1).cleangpu(any(me(1).edf_outlier_info.badwin,3));
                 segment.edf_discarded = ebad;
                 if any(ebad)
                     if double(makeplot(1)) >= 0
@@ -391,12 +392,23 @@
 %                   Xfilt = (Xfilt-me(1).running_mean)./sqrt(me(1).running_var);
 %                  Xfilt = (Xfilt-nanmean(Xfilt))./nanstd(Xfilt);
 
+        %%% The fit of this component is done. What the object holds is
+        %%% gathered here, before anything below applies it to the input,
+        %%% which is on the CPU unless the caller passed a gpuArray.
+        if isa(Xsh,'gpuArray')
+            me(1).cleangpu;
+            if ~isa(xin,'gpuArray')
+                Xsh = me(1).cleangpu(Xsh);
+                Xwin = me(1).cleangpu(Xwin);
+            end
+        end
+
         %%% Update CDF buffer: the reference distribution of the adaptive
         %%% threshold (see HOSOBJECT/CURRENT_THRESHOLD), stored only when
         %%% that threshold is on. Forming it filters the whole input and
         %%% sorts it, so none of it runs otherwise.
         if me(1).use_adaptive_threshold
-            xfilt = (me(1).xfilt(xin)-me(1).running_mean)./sqrt(me(1).running_var);
+            xfilt = me(1).cleangpu((me(1).xfilt(xin)-me(1).running_mean)./sqrt(me(1).running_var));
             if size(xin,1)>me(1).buffersize
                 Tcdf = chopper(segment.Trange*me(1).CDFupsample,segment.wint(1:me(1).CDFupsample:end),segment.fs);
 %                         Tcdf(Tcdf<1)=1;Tcdf(Tcdf>length(xin))=length(xin);
@@ -427,7 +439,7 @@
         me(1).write_buffer(xin);
         T=[];
     end    
-    me(1).segment = segment;
+    me(1).segment = me(1).cleangpu(segment);
   
     if length(me)>1
        xrec = me(1).reconstruct(xin);

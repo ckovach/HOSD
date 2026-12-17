@@ -473,13 +473,13 @@ classdef hosobject < handle
                me(1).do_indexing_update = false;
                priority = intersect({'order','buffersize','pad','lag','sampling_rate','keepfreqs'},fns);% These fields should be set first
                for k = 1:length(priority)
-                   me(1).(priority{k}) = obj(1).(priority{k});
+                   me(1).(priority{k}) = me(1).cleangpu(obj(1).(priority{k}));
                end
                fns = setdiff(fns,priority);
                for k = 1:length(fns)
                    if isprop(me(1),fns{k})
                         try
-                       me(1).(fns{k}) = gather(obj(1).(fns{k}));
+                       me(1).(fns{k}) = me(1).cleangpu(obj(1).(fns{k}));
 %                        if me(1).lag~=obj(1).lag
 %                            keyboard
 %                        end
@@ -1048,7 +1048,7 @@ classdef hosobject < handle
             end
            % getsnip = min(me.bufferN-me.bufferPos,length(snip));
             me.inputbuffer(length(snip)+(1:end-length(snip)),:) = me.inputbuffer(1:me.bufferN-length(snip),:);
-            me.inputbuffer(1:length(snip),1:size(snip,2)) = snip;
+            me.inputbuffer(1:length(snip),1:size(snip,2)) = me.cleangpu(snip);
             me.bufferPos = me.bufferPos + length(snip);
         end
 

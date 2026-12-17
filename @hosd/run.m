@@ -120,6 +120,9 @@ while max(cml) > me.threshold && compi-start_at_component < me.maxcomps
         % hosf (B, D) is read (component_hos takes it as a template).
         me.hosf(compi) = hosobject(hos0);
         me.hosf(compi).get_input(xf,[],false,~isempty(me.hosf(compi).cumulant_correction));
+        if isa(xf,'gpuArray')
+            me.hosf(compi).cleangpu;
+        end
     end
 
     % The standardized cumulant of the component's filter output over every

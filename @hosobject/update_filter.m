@@ -20,7 +20,7 @@
     %%% the default get_block path that G is replaced by partial_delay_filt's
     %%% right away; get_input / do_updates used it as the filter.
 
-        [Imats,Iconjmats] = me.integration_matrices;
+        [Imats,Iconjmats] = me.integration_matrices(isa(me.B,'gpuArray'));
         len = size(me.freqindx.Is,1);
 
         BC = me.B./(me.D+eps);

@@ -99,13 +99,17 @@
     Gpart = 0;
 %             Bcheck = 0;
 %              HFcheck =  H(1:end-1).*FFX; %Sanity check to make sure the integration is correct.
-    [Imats,Iconjmats] = me.integration_matrices;     % cached; see INTEGRATION_MATRICES
+    ongpu = isa(FFXpart{1},'gpuArray') || isa(H,'gpuArray');
+    [Imats,Iconjmats] = me.integration_matrices(ongpu);     % cached; see INTEGRATION_MATRICES
     for k = 1:length(FFXpart)
         HF = H(1:end-1).*FFXpart{k};
         Gpart = Gpart + (Imats{k}*HF) + (Iconjmats{k}*conj(HF));
     end
     if   me.check_sign 
         GFX = zeros(size(FX));
+        if ongpu
+            GFX = gpuArray(GFX);
+        end
         GFX(me.keepfreqs{1},:) = Gpart(me.keepfreqs{1}(abs(me.freqs{1})<=me.lowpass(1)),:).*FX(me.keepfreqs{1},:);
         GX = real(ifft(GFX));
         sgn = sum(sign(GX).*(abs(GX)==max(abs(GX)))) ==1;
@@ -116,6 +120,9 @@
 
     if returnfull
         Gout = zeros(size(Xs{1}));
+        if ongpu
+            Gout = gpuArray(Gout);
+        end
         Gout(me.keepfreqs{1},:) = Gpart(me.keepfreqs{1}(abs(me.freqs{1})<=me.lowpass(1)),:);
     else
         Gout = Gpart(me.keepfreqs{1}(abs(me.freqs{1})<=me.lowpass(1)),:);

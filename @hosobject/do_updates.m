@@ -44,7 +44,7 @@
     end
 %             X(end+1:me.fftN,:)=0;
 %             [Xfilt,FXsh] = me.apply_filter(X,apply_window,use_shifted);
-    getwin = me.update_criteria(Xfilt);
+    getwin = me.cleangpu(me.update_criteria(Xfilt));
 
     if isempty(getwin)
         return
@@ -91,7 +91,7 @@
     if me.do_CDF_update
         Xfsrt = (sort(Xfilt)-me.running_mean)./sqrt(me.running_var);
         for k = 1:me(1).threshold_order
-            cdfb(:,k) = mean(Xfsrt.^k,2);
+            cdfb(:,k) = me.cleangpu(mean(Xfsrt.^k,2));
         end
         cdfb = cat(1,me.CDFbuffer,cdfb);
         [~,srti] = sort(cdfb(:,1));

@@ -304,7 +304,7 @@ for k = 1:length(getcomps)
         % would subtract as a spurious 1 / |D|).
         tmp2.BIAS = zeros(size(tmp2.D));
 
-        outc{p,k} = tmp2;
+        outc{p,k} = tmp2.cleangpu;   % (X may be a gpuArray)
     end
     prev = struct('comp', cmpi, 'est', {est}, 'h', {hafters});
     % released before the next component is reconstructed

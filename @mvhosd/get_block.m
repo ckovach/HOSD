@@ -93,7 +93,9 @@
                 X = gpuArray(X);
             catch err
                 warning(err.identifier,'GPU error: %s\nUse of GPU is disabled',err.message)
-                me(1).use_gpu = false;
+                for k = 1:length(me)
+                    me(k).use_gpu = false;
+                end
             end
         end
         Gpart = X;
@@ -295,6 +297,15 @@
             % the feature constrained to low rank before the component is
             % reconstructed and taken out of the next component's input
             me(1).lowrank_info = lowrank_feature(me,X,wmask);
+        end
+        % The fit of this component is done. What the object holds is gathered
+        % here, before it is applied to the input (see HOSOBJECT/CLEANGPU).
+        if isa(X,'gpuArray')
+            me(1).cleangpu;
+            if ~isa(in,'gpuArray')
+                A = me(1).cleangpu(A);
+                B = me(1).cleangpu(B);
+            end
         end
         if size(A,4) ==1
             A = permute(A,[1 2 4 3]);

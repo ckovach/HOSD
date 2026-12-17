@@ -81,6 +81,10 @@ function out = get_input(me,xin,apply_window,use_shifted,initialize)
         end
         isn = any(any(isnan(Xchop)),3);
         me(1).do_updates(Xchop(:,~isn,:),apply_window,use_shifted,initialize)
+        if isa(Xchop,'gpuArray') && ~isa(xin,'gpuArray')   % moved there by the mvhosd chop_input
+            me(1).cleangpu;
+            Xchop = me(1).cleangpu(Xchop);
+        end
    
     else
         me(1).write_buffer(xin);
