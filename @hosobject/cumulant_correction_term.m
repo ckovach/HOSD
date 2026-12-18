@@ -1,6 +1,6 @@
-function [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
+function [c,wsum,used] = cumulant_correction_term(me,FXs,wgt,msk)
 
-% [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
+% [c,wsum,used] = cumulant_correction_term(me,FXs,wgt,[msk])
 %
 % The part of the windowed moment estimate of the polyspectrum that is due
 % to lower-order cumulants, estimated from the same windows. UPDATE_BISPECTRUM
@@ -56,11 +56,18 @@ function [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
 %   wgt - weights of the windows in the HOS average (nWindows elements, or
 %         one weight for every window). Windows with zero weight, or with a
 %         non-finite coefficient at a bin the products use, are left out.
+%   msk - logical, nIs x nWindows: entries left out of the average of the
+%         products one by one (EDF_OUTLIER_MASK). Each is left out of the
+%         lower-order moments at its coefficient as well, so that the product
+%         and the terms removed from it are averages over the same windows: a
+%         window that stayed in the lower-order moments alone would leave its
+%         share of them, negated, in the estimate. Default: none.
 % Outputs:
 %   c    - nIs x 1, on the scale of a weighted MEAN of the products: FFX - c
 %          are the corrected products of the windows one by one.
-%   wsum - the total weight of the windows used, so that sum(FFX.*wgt',2) -
-%          wsum*c is the corrected weighted sum.
+%   wsum - the total weight of the windows used (nIs x 1 with MSK, the
+%          weight of those used at each coefficient), so that
+%          sum(FFX.*wgt',2) - wsum.*c is the corrected weighted sum.
 %   used - 1 x nWindows logical, the windows used (all false when the
 %          listed orders leave nothing to correct). The corrected weighted
 %          sum is the weighted sum of FFX - c over these windows and of FFX
@@ -110,6 +117,13 @@ function [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
     wsum = sum(w);
     w = w./wsum;
     X = cellfun(@(F) F(u,keep),FXs,'UniformOutput',false);
+    masked = nargin > 3 && any(msk(:));
+    if masked
+        W = w.*~msk(:,keep);           % the weights of the windows used at each coefficient
+        wk = sum(W,2);
+        wsum = wsum*wk;
+        W = W./(wk + (wk == 0));       % (a coefficient with none left: 0)
+    end
     [~,iu] = ismember(Is,u);   % row of each factor's bin in X
 
     R = cell(numel(X),numel(X),2);   % cross-spectral matrices, by input pair and conjugation
@@ -144,13 +158,13 @@ function [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
 
     function m = block_moment(A)
         in = min(A,numel(X));   % the input of each factor
-        if isscalar(A)
+        if isscalar(A) && ~masked
             m = X{in}*w.';
             m = m(iu(:,A));
             if A == K
                 m = conj(m);
             end
-        elseif numel(A) == 2
+        elseif numel(A) == 2 && ~masked
             cj = (A(2) == K) + 1;   % 2: the second factor is the conjugated one
             if isempty(R{in(1),in(2),cj})
                 if cj == 2
@@ -170,7 +184,11 @@ function [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
                 end
                 P = P.*Fq;
             end
-            m = P*w.';
+            if masked
+                m = sum(P.*W,2);
+            else
+                m = P*w.';
+            end
         end
     end
 end

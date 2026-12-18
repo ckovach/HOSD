@@ -90,6 +90,7 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     %%% and of the window's partial delay filter (FFXpart); a window flagged
     %%% whole gets zero weight.
     edfdrop = false(1,size(FFX,2));
+    emsk = false(size(FFX));
     if me.edf_outlier_threshold < Inf || me.edf_outlier_min_fraction > 0
         [emsk,ebad,einfo] = me.edf_outlier_mask(abs(FFX),wgt);
         me.edf_outlier_info = einfo;
@@ -119,9 +120,9 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     BX = sum(FFX.*wgt',2);
     %%% Cumulant correction (see CUMULANT_CORRECTION_TERM): the products of
     %%% the listed lower-order cumulants, estimated from the same windows and
-    %%% weights, are removed from the moment estimate. Entries flagged one by
-    %%% one by the EDF rule stay in the lower-order moments; windows it drops
-    %%% have zero weight there too. The normalization and the bias term below
+    %%% weights, are removed from the moment estimate. An entry flagged by the
+    %%% EDF rule is left out of the lower-order moments at its coefficient too;
+    %%% windows it drops have zero weight there. The normalization and the bias term below
     %%% are formed from each window's corrected product (the product less the
     %%% correction, in every window the correction is estimated from), of
     %%% which BX is the weighted sum: |B| <= D then holds by the triangle
@@ -129,9 +130,9 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     %%% describes the products the estimate is made of. BX itself is formed
     %%% as before.
     if ~isempty(me.cumulant_correction)
-        [cc,wsum,used] = me.cumulant_correction_term(FXs,wgt);
-        BX = BX - wsum*cc;
-        FFX(:,used) = FFX(:,used) - cc;
+        [cc,wsum,used] = me.cumulant_correction_term(FXs,wgt,emsk);
+        BX = BX - wsum.*cc;
+        FFX(:,used) = FFX(:,used) - cc.*~emsk(:,used);
     end
     if any(edfdrop)
         XPSD = mean(abs(FX(:,~edfdrop,:)).^2,2);

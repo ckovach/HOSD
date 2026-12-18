@@ -1088,7 +1088,7 @@ classdef hosobject < handle
         %%%
         [msk,badwin,info] = edf_outlier_mask(me,A,wgt)
         %%%
-        [c,wsum,used] = cumulant_correction_term(me,FXs,wgt)
+        [c,wsum,used] = cumulant_correction_term(me,FXs,wgt,msk)
         %%%
         varargout = get_block(me,xin,maxiter,makeplot,segment,compno,initialize)
         %%%

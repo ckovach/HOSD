@@ -26,7 +26,10 @@
 % Outputs:
 %   out - A structure with fields (with me.cumulant_correction set, every
 %        statistic is of the products less the lower-order cumulant terms,
-%        see CUMULANT_CORRECTION_TERM):
+%        see CUMULANT_CORRECTION_TERM; with the EDF outlier rule on,
+%        me.edf_outlier_threshold or me.edf_outlier_min_fraction, the
+%        entries and windows it leaves out of the HOS estimate are left out
+%        of the test, see EDF_OUTLIER_MASK):
 %        .beta - Beta (P+1) x M array of fitted beta values and intercept in the regression model
 %     	 .dev  - 1 x M array of deviance.
 %        .pval - 1 x M array of P-values for the parametric complex Gaussian model. 
@@ -100,12 +103,27 @@
         FYk = FY(me(1).freqindx.Is(:,k),:);
         FFY = FFY.*FYk;
     end
+    % The EDF outlier rule (EDF_OUTLIER_MASK), as UPDATE_BISPECTRUM applies it
+    % to the estimate: a window flagged whole is left out, and an entry
+    % flagged at one coefficient is set to 0, so that the test on the mean is
+    % on the products the HOS estimate is made of. The mask depends on the
+    % magnitudes of the products alone, which the phase-randomizing null of
+    % HOS_CLUSTER_TEST leaves as they are.
+    emsk = false(size(FFY));
+    if me(1).edf_outlier_threshold < Inf || me(1).edf_outlier_min_fraction > 0
+        [emsk,ebad] = me(1).edf_outlier_mask(abs(FFY),ones(size(FFY,2),1)/size(FFY,2));
+        FFY(emsk) = 0;
+        FFY = FFY(:,~ebad,:);
+        emsk = emsk(:,~ebad,:);
+        FY = FY(:,~ebad,:);
+        x = x(~ebad,:);
+    end
     % With me.cumulant_correction set, the lower-order cumulant terms
     % (CUMULANT_CORRECTION_TERM, over the windows tested, uniformly
     % weighted) are removed from every window's product, so that the test is
     % on the cumulant; the products returned are the corrected ones.
     if ~isempty(me(1).cumulant_correction)
-        FFY = FFY - me(1).cumulant_correction_term({FY},ones(1,size(FY,2)));
+        FFY = FFY - me(1).cumulant_correction_term({FY},ones(1,size(FY,2)),emsk).*~emsk;
     end
 %             [~,out.dev0] = complexglm(FFX',ones(size(x,1),1),'diagonly',false,'intercept',false);
     [out.beta,out.dev,out.pval,out.iXX,out.sigma] = complexglm(FFY.',x,'diagonly',false,reg_args{:});

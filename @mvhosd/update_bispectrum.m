@@ -99,6 +99,7 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     %%% MVHOSD/GET_BLOCK collects each channel's edf_outlier_info and leaves
     %%% such windows out of that channel's filter and feature averages.
     edfdrop = false;
+    emsk = false(size(FFX));
     if me.edf_outlier_threshold < Inf || me.edf_outlier_min_fraction > 0
         % the weights applied here (1 x windows x channels), so that one
         % window of several channels is not read as one channel's windows
@@ -131,9 +132,9 @@ function FFXpart = update_bispectrum(me,FXs,initialize)
     %%% in every channel (see HOSOBJECT/UPDATE_BISPECTRUM).
     if ~isempty(me.cumulant_correction)
         for ch = 1:size(BX,3)
-            [cc,wsum,used] = me.cumulant_correction_term(cellfun(@(F) F(:,:,ch),FXs,'UniformOutput',false),wgt(:,:,ch));
-            BX(:,1,ch) = BX(:,1,ch) - wsum*cc;
-            FFX(:,used,ch) = FFX(:,used,ch) - cc;
+            [cc,wsum,used] = me.cumulant_correction_term(cellfun(@(F) F(:,:,ch),FXs,'UniformOutput',false),wgt(:,:,ch),emsk(:,:,ch));
+            BX(:,1,ch) = BX(:,1,ch) - wsum.*cc;
+            FFX(:,used,ch) = FFX(:,used,ch) - cc.*~emsk(:,used,ch);
         end
     end
     XPSD = sum(wgt.*abs(FX).^2,2);
