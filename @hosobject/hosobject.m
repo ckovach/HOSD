@@ -83,6 +83,15 @@ classdef hosobject < handle
 
        power_iterate = false; %Refine estimates with power iteration
 
+       % Give no weight in the detection filter to a coefficient whose
+       % polycoherence lies below its bias term. The filter weights each
+       % coefficient by the polycoherence less that term, which is negative
+       % there: with false (the default) such a coefficient enters the filter
+       % with its sign reversed, the more so the fewer windows carry it. About
+       % half of the coefficients of noise lie below it. B, D and the
+       % polycoherence are the same either way.
+       zero_below_bias = false;
+
        % Automatically apply a circular shift to the filter and waveforms to center the energy in both
        adjust_lag = true;
 
@@ -956,7 +965,11 @@ classdef hosobject < handle
            BC = me.B./(me.D+eps);
            bias = sqrt(me.BIASnum./(me.D.^2+eps));
            bias(isnan(bias))=0;
-           BC = (abs(BC)-bias).*BC./(abs(BC)+eps);
+           r = abs(BC)-bias;
+           if me.zero_below_bias
+               r(r<0) = 0;
+           end
+           BC = r.*BC./(abs(BC)+eps);
            h = BC./(me.D+eps);
           q = repmat({':'},1,me.order);
           remap = me.freqindx.remap;

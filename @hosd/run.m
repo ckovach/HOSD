@@ -95,7 +95,7 @@ while max(cml) > me.threshold && compi-start_at_component < me.maxcomps
         [~,~,~,~,~,plh] = me.hosica(compi).get_block(xresid,me.niter,plh,[],compi);
     end
     me.liveplot = plh;
-    [xr,xf,xt,beta]  = me.hosica(compi).xrec(xresid);
+    [xr,xf,xt,beta,xmiss]  = me.hosica(compi).xrec(xresid);
     %  xf = me.hos(compi).xfilt(xresid);
     if nargout > 0
         % The filter output has the input's dimensions, and the components
@@ -119,7 +119,13 @@ while max(cml) > me.threshold && compi-start_at_component < me.maxcomps
         % leave a band near zero modulation across the band. Only the HOS of
         % hosf (B, D) is read (component_hos takes it as a template).
         me.hosf(compi) = hosobject(hos0);
-        me.hosf(compi).get_input(xf,[],false,~isempty(me.hosf(compi).cumulant_correction));
+        % Where a missing input sample lies within the filter's support the
+        % output is undefined. A fit on a single signal returns 0 there, not
+        % NaN as one on several does: marked here, so that the windows that
+        % hold such samples are left out of this estimate as well.
+        xfh = xf;
+        xfh(xmiss) = NaN;
+        me.hosf(compi).get_input(xfh,[],false,~isempty(me.hosf(compi).cumulant_correction));
         if isa(xf,'gpuArray')
             me.hosf(compi).cleangpu;
         end

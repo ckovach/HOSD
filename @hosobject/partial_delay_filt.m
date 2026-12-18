@@ -89,7 +89,11 @@
         BC = me.B./(me.D+eps);
         bias = sqrt(me.BIASnum./(me.D.^2+eps));
         bias(isnan(bias))=0;
-        BC = (abs(BC)-bias).*BC./(abs(BC)+eps);
+        r = abs(BC)-bias;
+        if me.zero_below_bias
+            r(r<0) = 0;
+        end
+        BC = r.*BC./(abs(BC)+eps);
         H = conj(BC./(me.D+eps));
     else
         BC = me.B; 
